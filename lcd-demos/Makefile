@@ -1,5 +1,5 @@
 # Build + flash one LCD demo on an ATmega328PB Xplained Mini.
-# Run `make EX=typewriter` to build, `make EX=typewriter load` to build
+# Run `make EX=typewriter` to build, `make EX=typewriter flash` to build
 # then flash. `make list` shows the available demo names. See CLAUDE.md
 # at the repo root for why these exact tools/flags are used, and see
 # README.md here for what each demo does.
@@ -16,7 +16,7 @@ CFLAGS := -mmcu=atmega328pb -D__AVR_DEV_LIB_NAME__=m328pb "-I$(DFP)/include" "-B
 
 OUT := out
 
-.PHONY: all build load clean list
+.PHONY: all build flash clean list
 # Without this, make treats %.elf as a disposable intermediate in the
 # %.c -> %.elf -> %.hex chain and deletes it right after linking the
 # .hex -- keep it around like every other Makefile in this repo does.
@@ -44,7 +44,7 @@ $(OUT)/%.elf: %.c ntuaboard.c ntuaboard.h
 $(OUT)/%.hex: $(OUT)/%.elf
 	"$(OBJCOPY)" -O ihex "$<" "$@"
 
-load: build
+flash: build
 	"$(AVRDUDE)" -c xplainedmini_isp -p m328pb -U flash:w:"$(HEX)":i
 
 clean:

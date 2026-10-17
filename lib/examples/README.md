@@ -37,7 +37,7 @@ leaves as a stub is exactly `therm_read_temperature()`, so "7.1 finished"
 
 ```
 make EX=6.3        # build out/6.3.hex
-make EX=6.3 load    # build, then flash to the board
+make EX=6.3 flash    # build, then flash to the board
 make list            # see all the example names
 make EX=6.3 clean   # remove out/6.3.{elf,hex}
 ```

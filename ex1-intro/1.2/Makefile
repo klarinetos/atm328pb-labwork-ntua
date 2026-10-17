@@ -1,5 +1,5 @@
 # Build + flash this avrasm2-dialect main.asm on an ATmega328PB Xplained Mini.
-# Run `make` to build, `make load` to build then flash. See CLAUDE.md at the
+# Run `make` to build, `make flash` to build then flash. See CLAUDE.md at the
 # repo root for why these exact tools/flags are used.
 
 SHELL       := C:/Windows/System32/cmd.exe
@@ -12,7 +12,7 @@ AVRDUDE     := avrdude
 OUT := out
 HEX := $(OUT)/main.hex
 
-.PHONY: all build load clean
+.PHONY: all build flash clean
 
 all: build
 
@@ -22,7 +22,7 @@ $(HEX): main.asm
 	if not exist "$(OUT)" mkdir "$(OUT)"
 	"$(AVRASM2)" -fI -o "$(OUT)/main.hex" -l "$(OUT)/main.lst" -m "$(OUT)/main.map" -I "$(AVRASM2_INC)" main.asm
 
-load: build
+flash: build
 	"$(AVRDUDE)" -c xplainedmini_isp -p m328pb -U flash:w:"$(HEX)":i
 
 clean:

@@ -25,7 +25,7 @@ driver.
 
 ```
 make EX=typewriter        # build out/typewriter.hex
-make EX=typewriter load    # build, then flash
+make EX=typewriter flash    # build, then flash
 make list                  # see all demo names
 make EX=typewriter clean   # remove out/typewriter.{elf,hex}
 ```

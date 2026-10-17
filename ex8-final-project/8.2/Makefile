@@ -1,5 +1,5 @@
 # Build + flash this main.c on an ATmega328PB Xplained Mini.
-# Run `make` to build, `make load` to build then flash. See CLAUDE.md at the
+# Run `make` to build, `make flash` to build then flash. See CLAUDE.md at the
 # repo root for why these exact tools/flags are used (in particular -O1 and
 # -Wno-error, both load-bearing, not stylistic).
 
@@ -17,7 +17,7 @@ OUT := out
 ELF := $(OUT)/main.elf
 HEX := $(OUT)/main.hex
 
-.PHONY: all build load clean
+.PHONY: all build flash clean
 
 all: build
 
@@ -30,7 +30,7 @@ $(ELF): main.c
 $(HEX): $(ELF)
 	"$(OBJCOPY)" -O ihex "$(ELF)" "$(HEX)"
 
-load: build
+flash: build
 	"$(AVRDUDE)" -c xplainedmini_isp -p m328pb -U flash:w:"$(HEX)":i
 
 clean:

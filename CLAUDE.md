@@ -132,7 +132,7 @@ were verified to build clean with this exact setup.
 ## Command line: `make`
 
 Every project also has a `Makefile` that runs the exact same commands as
-its `.vscode/tasks.json` (`make` = build task, `make load` = build then
+its `.vscode/tasks.json` (`make` = build task, `make flash` = build then
 flash, `make clean` = remove `out/`'s contents). Use whichever interface is
 convenient — they're kept equivalent, not two different setups.
 
@@ -170,7 +170,7 @@ The board is an **ATmega328PB Xplained Mini** — it has an onboard debugger
 (mini-EDBG chip) built in, so a single USB cable is all you need; no
 separate programmer.
 
-Run `make load`, or the VS Code task **"avrdude: flash to ATmega328PB
+Run `make flash`, or the VS Code task **"avrdude: flash to ATmega328PB
 Xplained Mini"** — either rebuilds first automatically, then runs
 (equivalent command line, from inside a project folder):
 
@@ -183,7 +183,7 @@ every other tool here — actually needs to be on PATH, since that's how
 both the Makefiles and the VS Code tasks call it) talks to the same
 onboard mEDBG debugger MPLAB IPE does,
 just without MPLAB IPE's several-seconds-per-invocation JVM/tool-pack
-startup: a full `make load` (build + flash + verify) runs in well under
+startup: a full `make flash` (build + flash + verify) runs in well under
 5 seconds, versus 20-30s through `ipecmd`. `xplainedmini_isp` is the
 programmer type for this exact board (the Xplained Mini's onboard debugger
 in ISP mode); `m328pb` is avrdude's part name for the ATmega328PB.
@@ -256,7 +256,7 @@ signature changed to match.
 `lib/examples/` has every C exercise that actually touches one of these
 peripherals, rewritten to use this library instead of its own copy of the
 driver code — see `lib/examples/README.md` for the full list and
-`make EX=<name>` / `make EX=<name> load` to build/flash one.
+`make EX=<name>` / `make EX=<name> flash` to build/flash one.
 
 ## `lcd-demos/` — standalone LCD examples
 
@@ -268,7 +268,7 @@ on purpose, so this folder has no dependency on anything outside itself.
 That means a fix made to one copy (e.g. the `lcd_command()` timing fix
 below) doesn't automatically apply to the other; check both if you touch
 the LCD driver in either place. Same `make EX=<name>` / `make EX=<name>
-load` interface as `lib/examples/`; see `lcd-demos/README.md` for what
+flash` interface as `lib/examples/`; see `lcd-demos/README.md` for what
 each demo does.
 
 One real hardware quirk worth knowing if you extend either copy of the
