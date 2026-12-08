@@ -1,56 +1,60 @@
 #define F_CPU 16000000UL
 
-#include<avr/io.h>
-#include<util/delay.h>
-#include<avr/interrupt.h>
+#include <avr/io.h>
+#include <util/delay.h>
+#include <avr/interrupt.h>
 
 #include "given.h"      /* given in the instructions (Ex5/6.1's TWI driver) */
 #include "keypad_6_1.h" /* the keypad-scanning library written for 6.1 */
 
-const char team[]= {'8', '3'};							// Team 41
-char input[]= {0,0};
+#define LOCKOUT_MS       8000u /* total time the keypad is ignored after 2 digits */
+#define CORRECT_HOLD_MS  3000u
+#define WRONG_FLASH_MS   1000u
+#define WRONG_FLASH_REPS 3u    /* 3 x (1s on, 1s off) = 6s of blinking */
 
-void char_press(uint8_t character){
-	input[1] = input[0];
-	input[0] = character;
-	if(!input[1]) {										// Still need one character
-				return;
-	}
-	if(team[0]==input[0] && team[1]==input[1]){			// Correct password
-		PORTB = 0x15;										// PB0, PB2, PB4 only
-		_delay_ms(3000);
-		PORTB = 0x00;
-		_delay_ms(5000);									// pad out to the full 8s lockout below
-	}
-	else {												// False password
-		for(int i = 0; i < 3; i++){							// 3x (1s on, 1s off) = 6s total
-		PORTB = 0x2A;										// PB1, PB3, PB5 only
-		_delay_ms(1000);
-		PORTB = 0x00;
-		_delay_ms(1000);
-		}
-		_delay_ms(2000);									// pad out to the full 8s lockout below
-	}
-	input[0]=0;											// Clear input
-	input[1]=0;
-	}
+#define CORRECT_LED_MASK 0x15u /* PB0, PB2, PB4 */
+#define WRONG_LED_MASK   0x2Au /* PB1, PB3, PB5 */
 
+int main(void) {
+    DDRB = 0xFF; /* PORTB drives the indicator LEDs */
+    DDRD |= (1 << PD2) | (1 << PD3) | 0xF0; /* LCD control + data lines */
+    twi_init();
+    PCA9555_0_write(REG_CONFIGURATION_1, 0xF0); /* IO1[3:0] rows: output, IO1[7:4] columns: input */
+    lcd_init(); /* clears whatever a previous program left on the LCD */
+    PORTB = 0x00;
 
-int main(){
-	DDRB=0xFF;												// Set PORTB as output
-	DDRD |= (1<<PD2)|(1<<PD3)|0xF0;							// LCD control + data lines
-	twi_init();
-	PCA9555_0_write(REG_CONFIGURATION_1, 0xF0); 			// Set EXT_PORT1_0-3 as output and EXT_PORT1_4-7 as input
-	lcd_init();												// clears whatever a previous program left on the LCD
-	PORTB = 0;
+    const uint8_t team_code[2] = {'8', '3'}; /* Team 38 */
+    uint8_t digit_buffer[2] = {0, 0};
 
-uint8_t val;
+    while (1) {
+        uint8_t key = keypad_to_ascii();
+        if (key == 0)
+            continue;
 
-while(1){
-	val = keypad_to_ascii();
-	if(val) char_press(val);
+        digit_buffer[1] = digit_buffer[0];
+        digit_buffer[0] = key;
 
-}
+        if (digit_buffer[1] == 0)
+            continue; /* still waiting on a second digit */
 
-return 0;
+        uint8_t combination_ok = (digit_buffer[0] == team_code[0]) && (digit_buffer[1] == team_code[1]);
+
+        if (combination_ok) {
+            PORTB = CORRECT_LED_MASK;
+            _delay_ms(CORRECT_HOLD_MS);
+            PORTB = 0x00;
+            _delay_ms(LOCKOUT_MS - CORRECT_HOLD_MS); /* pad out to the full lockout */
+        } else {
+            for (uint8_t rep = 0; rep < WRONG_FLASH_REPS; rep++) {
+                PORTB = WRONG_LED_MASK;
+                _delay_ms(WRONG_FLASH_MS);
+                PORTB = 0x00;
+                _delay_ms(WRONG_FLASH_MS);
+            }
+            _delay_ms(LOCKOUT_MS - (2u * WRONG_FLASH_REPS * WRONG_FLASH_MS)); /* pad out to the full lockout */
+        }
+
+        digit_buffer[0] = 0;
+        digit_buffer[1] = 0;
+    }
 }

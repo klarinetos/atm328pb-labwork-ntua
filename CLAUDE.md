@@ -14,7 +14,7 @@ assembly and a C version exist). Each sub-exercise folder is an independent
 project: it has its own `main.asm` or `main.c`, its own `Makefile`, and its
 own `.vscode/tasks.json` — two interfaces to the exact same build/flash
 commands, use whichever's convenient. Inside each exercise folder,
-`exN-instructions.pdf` is the professor's assignment sheet and `Report.pdf`
+`exN-instructions.pdf` is the professor's assignment sheet and `report.pdf`
 is the lab report covering all of that exercise's sub-parts (gitignored —
 see below).
 

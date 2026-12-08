@@ -1,0 +1,92 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{greek}
+\setotherlanguage{english}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\usepackage{listings}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    tabsize=4,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false
+}
+
+\titlespacing*{\section}{0pt}{1.2ex}{0.6ex}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}
+
+\hypersetup{colorlinks=true, linkcolor=black, urlcolor=black}
+
+\begin{document}
+
+\begin{center}
+    {\small Ε.Μ.Π. -- ΣΧΟΛΗ ΗΛΕΚΤΡΟΛΟΓΩΝ ΜΗΧ. ΚΑΙ ΜΗΧΑΝΙΚΩΝ ΥΠΟΛΟΓΙΣΤΩΝ\\
+    ΤΟΜΕΑΣ ΤΕΧΝΟΛΟΓΙΑΣ ΠΛΗΡΟΦΟΡΙΚΗΣ ΚΑΙ ΥΠΟΛΟΓΙΣΤΩΝ\\
+    ΕΡΓΑΣΤΗΡΙΟ ΜΙΚΡΟΫΠΟΛΟΓΙΣΤΩΝ ΚΑΙ ΨΗΦΙΑΚΩΝ ΣΥΣΤΗΜΑΤΩΝ}\\[1.2em]
+    {\LARGE\bfseries Αναφορά 7\textsuperscript{ης} Εργαστηριακής Άσκησης}\\[0.4em]
+    {\large Αισθητήρας Θερμοκρασίας DS1820 στην κάρτα ntuAboard\_G1}\\[0.8em]
+    Σωτήρης Γκιουλέας -- ΑΜ: 03120059 -- Ομάδα 38
+\end{center}
+
+\vspace{0.5em}
+\hrule
+\vspace{0.8em}
+
+\section*{7.1 -- Ρουτίνα ανάγνωσης θερμοκρασίας}
+Οι πέντε ρουτίνες assembly της εκφώνησης (\texttt{one\_wire\_reset} και οι ρουτίνες
+αποστολής/λήψης bit και byte) μεταφράστηκαν σε C με αντιστοιχία μία προς μία και με τα ίδια
+ονόματα, όλες πάνω στον ακροδέκτη \texttt{PD4}. Με βάση αυτές, η \texttt{temperature()} ακολουθεί ακριβώς τα βήματα της εκφώνησης:
+αρχικοποίηση με \texttt{one\_wire\_reset} (αν δεν απαντήσει καμία συσκευή επιστρέφει
+\texttt{0x8000}), εντολή \texttt{0xCC} (παράκαμψη επιλογής συσκευής, αφού υπάρχει μόνο μία) και
+\texttt{0x44} (έναρξη μέτρησης), αναμονή μέχρι ο αισθητήρας να στείλει bit με τιμή 1 που δηλώνει
+το τέλος της μετατροπής, νέα αρχικοποίηση, \texttt{0xCC} και \texttt{0xBE}, και τέλος ανάγνωση των
+δύο byte (πρώτα το λιγότερο σημαντικό), τα οποία συνδυάζονται σε μία τιμή 16 bit. Στο εργαστήριο
+χρησιμοποιήθηκε ο αισθητήρας DS18B20, οπότε η τιμή είναι σε συμπλήρωμα ως προς 2 με ακρίβεια
+0.0625°C ανά bit.
+
+\subsection*{\texttt{onewire\_7\_1.h}}
+Περιέχει τις ρουτίνες 1-wire (\texttt{one\_wire\_reset} και αποστολή/λήψη bit και byte), σε
+αντιστοιχία με τις ρουτίνες assembly της εκφώνησης, και τη \texttt{temperature()}, που επιστρέφει
+τη θερμοκρασία ως τιμή 16 bit ή \texttt{0x8000} αν δεν υπάρχει συσκευή.
+\lstinputlisting[language=C]{7.2/onewire_7_1.h}
+
+\section*{7.2 -- Απεικόνιση στην LCD}
+Το πρόγραμμα καλεί επαναληπτικά την \texttt{temperature()} της 7.1. Αν επιστραφεί \texttt{0x8000}
+εμφανίζεται το μήνυμα "NO Device", διαφορετικά η τιμή μετατρέπεται σε προσημασμένο ακέραιο και
+μετατοπίζεται κατά 4 θέσεις δεξιά, ώστε να απορριφθεί το κλασματικό μέρος και να προκύψουν
+ακέραιοι βαθμοί Κελσίου (η αριθμητική μετατόπιση διατηρεί το πρόσημο για αρνητικές
+θερμοκρασίες). Η θερμοκρασία εμφανίζεται κεντραρισμένη στην πρώτη γραμμή της οθόνης με το σύμβολο
+βαθμού της LCD, και στη δεύτερη γραμμή εμφανίζεται επιπλέον η αντίστοιχη τιμή σε βαθμούς
+Fahrenheit. Επειδή ο \texttt{PD4} είναι ταυτόχρονα και μία από τις γραμμές δεδομένων της LCD, και
+οι ρουτίνες 1-wire τον αφήνουν ως είσοδο, μετά από κάθε μέτρηση ο \texttt{PD4} ορίζεται ξανά ως
+έξοδος πριν από οποιαδήποτε εγγραφή στην οθόνη, αλλιώς οι χαρακτήρες αλλοιώνονται.
+
+\subsection*{\texttt{main.c}}
+Το κυρίως πρόγραμμα: αρχικοποίηση της LCD και επαναληπτική ανάγνωση της θερμοκρασίας, η οποία
+εμφανίζεται στην οθόνη, ή εμφάνιση του μηνύματος "NO Device" αν δεν υπάρχει συσκευή.
+\lstinputlisting[language=C]{7.2/main.c}
+
+\subsection*{\texttt{helpers.h}}
+Βοηθητικές συναρτήσεις εμφάνισης: η \texttt{lcd\_write\_centered()} γράφει ένα κείμενο κεντραρισμένο
+σε μία γραμμή της οθόνης, και η \texttt{show\_temp()} μορφοποιεί μια θερμοκρασία με το σύμβολο
+βαθμού και τη μονάδα μέτρησης.
+\lstinputlisting[language=C]{7.2/helpers.h}
+
+\subsection*{\texttt{lcd.h}}
+Ο οδηγός της LCD σε λειτουργία 4 bit μέσω της \texttt{PORTD}: αρχικοποίηση της οθόνης και
+αποστολή εντολών και χαρακτήρων.
+\lstinputlisting[language=C]{7.2/lcd.h}
+
+\end{document}

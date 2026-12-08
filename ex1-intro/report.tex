@@ -1,0 +1,103 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{greek}
+\setotherlanguage{english}
+\setmainfont{Times New Roman}
+\setmonofont{Consolas}
+
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{titlesec}
+\usepackage{hyperref}
+\usepackage{listings}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    tabsize=4,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    extendedchars=true,
+    literate={α}{{α}}1{β}{{β}}1{γ}{{γ}}1{δ}{{δ}}1{ε}{{ε}}1{ζ}{{ζ}}1{η}{{η}}1{θ}{{θ}}1{ι}{{ι}}1{κ}{{κ}}1{λ}{{λ}}1{μ}{{μ}}1{ν}{{ν}}1{ξ}{{ξ}}1{ο}{{ο}}1{π}{{π}}1{ρ}{{ρ}}1{σ}{{σ}}1{τ}{{τ}}1{υ}{{υ}}1{φ}{{φ}}1{χ}{{χ}}1{ψ}{{ψ}}1{ω}{{ω}}1{ς}{{ς}}1{ά}{{ά}}1{έ}{{έ}}1{ή}{{ή}}1{ί}{{ί}}1{ό}{{ό}}1{ύ}{{ύ}}1{ώ}{{ώ}}1{ϊ}{{ϊ}}1{ϋ}{{ϋ}}1{ΐ}{{ΐ}}1{ΰ}{{ΰ}}1{Α}{{Α}}1{Β}{{Β}}1{Γ}{{Γ}}1{Δ}{{Δ}}1{Ε}{{Ε}}1{Ζ}{{Ζ}}1{Η}{{Η}}1{Θ}{{Θ}}1{Ι}{{Ι}}1{Κ}{{Κ}}1{Λ}{{Λ}}1{Μ}{{Μ}}1{Ν}{{Ν}}1{Ξ}{{Ξ}}1{Ο}{{Ο}}1{Π}{{Π}}1{Ρ}{{Ρ}}1{Σ}{{Σ}}1{Τ}{{Τ}}1{Υ}{{Υ}}1{Φ}{{Φ}}1{Χ}{{Χ}}1{Ψ}{{Ψ}}1{Ω}{{Ω}}1{Ά}{{Ά}}1{Έ}{{Έ}}1{Ή}{{Ή}}1{Ί}{{Ί}}1{Ό}{{Ό}}1{Ύ}{{Ύ}}1{Ώ}{{Ώ}}1{Ϊ}{{Ϊ}}1{Ϋ}{{Ϋ}}1{°}{{°}}1
+}
+\lstdefinelanguage{avrasm}{morecomment=[l]{;}, sensitive=false}
+
+\titlespacing*{\section}{0pt}{1.2ex}{0.6ex}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}
+
+\hypersetup{colorlinks=true, linkcolor=black, urlcolor=black}
+
+\begin{document}
+
+\begin{center}
+    {\small Ε.Μ.Π. -- ΣΧΟΛΗ ΗΛΕΚΤΡΟΛΟΓΩΝ ΜΗΧ. ΚΑΙ ΜΗΧΑΝΙΚΩΝ ΥΠΟΛΟΓΙΣΤΩΝ\\
+    ΤΟΜΕΑΣ ΤΕΧΝΟΛΟΓΙΑΣ ΠΛΗΡΟΦΟΡΙΚΗΣ ΚΑΙ ΥΠΟΛΟΓΙΣΤΩΝ\\
+    ΕΡΓΑΣΤΗΡΙΟ ΜΙΚΡΟΫΠΟΛΟΓΙΣΤΩΝ ΚΑΙ ΨΗΦΙΑΚΩΝ ΣΥΣΤΗΜΑΤΩΝ}\\[1.2em]
+    {\LARGE\bfseries Αναφορά 1\textsuperscript{ης} Εργαστηριακής Άσκησης}\\[0.4em]
+    {\large Ανάπτυξη κώδικα για το μικροελεγκτή ATmega328 και προσομοίωση\\της εκτέλεσής του στο αναπτυξιακό περιβάλλον MPLAB X}\\[0.8em]
+    Σωτήρης Γκιουλέας -- ΑΜ: 03120059 -- Ομάδα 38
+\end{center}
+
+\vspace{0.5em}
+\hrule
+\vspace{0.8em}
+
+\section*{1.1 -- Καθυστέρηση x msec}
+Η ρουτίνα \texttt{wait\_x\_msec} δέχεται τον αριθμό x (1--65535) στο ζεύγος καταχωρητών r25:r24 και
+τον μειώνει κατά 1 σε κάθε επανάληψη με την εντολή \texttt{sbiw}, η οποία χειρίζεται το ζεύγος ως
+ενιαίο αριθμό 16 bit. Κάθε επανάληψη διαρκεί 1 msec: στα 16 MHz αυτό αντιστοιχεί σε 16000 κύκλους
+ρολογιού, οι οποίοι καταναλώνονται από δύο εμφωλευμένους βρόχους των 8 bit (43 εξωτερικές
+επαναλήψεις των 123 εσωτερικών) μαζί με τις \texttt{sbiw}/\texttt{brne} του κύριου βρόχου. Οι
+καταχωρητές r22 και r23, που χρησιμοποιούνται ως μετρητές, αποθηκεύονται στη στοίβα στην αρχή της
+ρουτίνας και επανέρχονται στο τέλος. Η ρουτίνα ενσωματώθηκε σε πρόγραμμα που αναστρέφει τα LED
+της PORTD κάθε 1000 msec, ώστε ο χρόνος να μετριέται με το Stopwatch του MPLAB X.
+
+\subsection*{\texttt{main.asm}}
+Η αρχικοποίηση της στοίβας, ο βρόχος που αναστρέφει την PORTD και η \texttt{wait\_x\_msec}.
+\lstinputlisting[language=avrasm]{1.1/main.asm}
+
+\section*{1.2 -- Λογικές συναρτήσεις}
+Οι συναρτήσεις $F_0 = A'C' + BD$ και $F_1 = (A + C)(B' + D')$ υπολογίζονται bit προς bit πάνω στις
+τιμές των καταχωρητών. Με το θεώρημα De Morgan ισχύει $A'C' = (A + C)'$ και $B' + D' = (BD)'$,
+οπότε αρκεί να υπολογιστούν μία φορά τα $s = A + C$ (εντολή \texttt{or}) και $p = BD$ (εντολή
+\texttt{and}), και στη συνέχεια $F_0 = s' + p$ και $F_1 = s \cdot p'$ με τη βοήθεια της \texttt{com}.
+Ο υπολογισμός εκτελείται 6 φορές, και μετά από κάθε επανάληψη οι A, B, C, D αυξάνονται κατά 4, 3,
+2 και 1 αντίστοιχα (με \texttt{subi} αρνητικής σταθεράς, αφού ο AVR δεν έχει εντολή πρόσθεσης
+σταθεράς). Οι τιμές που προέκυψαν από την προσομοίωση είναι:
+
+\begin{center}
+\begin{tabular}{|c|c|c|c|c|c|}
+\hline
+A & B & C & D & F0 & F1 \\ \hline
+0x0A & 0x0B & 0x0C & 0x0D & 0xF9 & 0x06 \\ \hline
+0x0E & 0x0E & 0x0E & 0x0E & 0xFF & 0x00 \\ \hline
+0x12 & 0x11 & 0x10 & 0x0F & 0xED & 0x12 \\ \hline
+0x16 & 0x14 & 0x12 & 0x10 & 0xF9 & 0x06 \\ \hline
+0x1A & 0x17 & 0x14 & 0x11 & 0xF1 & 0x0E \\ \hline
+0x1E & 0x1A & 0x16 & 0x12 & 0xF3 & 0x0C \\ \hline
+\end{tabular}
+\end{center}
+
+\subsection*{\texttt{main.asm}}
+Ο βρόχος των 6 επαναλήψεων με τον υπολογισμό των F0 και F1.
+\lstinputlisting[language=avrasm]{1.2/main.asm}
+
+\section*{1.3 -- Αυτοματισμός βαγονέτου}
+Το βαγονέτο αναπαρίσταται από ένα bit της PORTD, που ξεκινά από το PD0 (LSb) και κινείται προς το
+PD7 (MSb) και αντίστροφα, μετακινούμενο κατά μία θέση κάθε 3 sec (με ολίσθηση \texttt{lsl} ή
+\texttt{lsr}). Η κατεύθυνση αποθηκεύεται στο T flag του SREG (T=1 προς το PD7, T=0 προς το PD0) και
+ελέγχεται με την εντολή \texttt{brts}. Μετά από κάθε βήμα ελέγχεται αν το βαγονέτο έφτασε στο άκρο
+προς το οποίο κινείται. Αν ναι, γίνεται μία επιπλέον στάση 1 sec, ώστε να παραμένει στα άκρα 4 sec
+συνολικά, και το T flag αντιστρέφεται. Για τις καθυστερήσεις χρησιμοποιείται η
+\texttt{wait\_x\_msec} του ζητήματος 1.1, η οποία δεν επηρεάζει το T flag.
+
+\subsection*{\texttt{main.asm}}
+Ο βρόχος κίνησης του βαγονέτου, ο έλεγχος των άκρων και η \texttt{wait\_x\_msec} του 1.1.
+\lstinputlisting[language=avrasm]{1.3/main.asm}
+
+\end{document}

@@ -77,8 +77,19 @@ for(int i = 0; i < 8; i++){
 
 
 uint16_t temperature(){
-	
-	
+	if(!one_wire_reset()) return 0x8000;	// No device connected
+
+	one_wire_transmit_byte(0xCC);			// Skip ROM (only one device on PD4)
+	one_wire_transmit_byte(0x44);			// Start temperature conversion
+	while(!one_wire_receive_bit());			// Device sends 1 when conversion is done
+
+	one_wire_reset();
+	one_wire_transmit_byte(0xCC);			// Skip ROM
+	one_wire_transmit_byte(0xBE);			// Read scratchpad
+
+	uint16_t low = one_wire_receive_byte();	// LS byte comes first
+	uint16_t high = one_wire_receive_byte();
+	return (high << 8) | low;
 }
 
 

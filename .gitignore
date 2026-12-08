@@ -1,8 +1,13 @@
 # Lab reports — kept local, not pushed
-**/Report.pdf
+**/report.pdf
 
 # Build artifacts (regenerate with `make` or the VS Code build task)
 out/
+
+# LaTeX build byproducts (regenerate with xelatex/pdflatex)
+**/*.aux
+**/*.log
+**/*.out
 
 # Leftover MPLAB X project state, in case the extension regenerates it
 # (see CLAUDE.md) — none of this is meant to be tracked

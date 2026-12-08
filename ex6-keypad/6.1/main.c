@@ -1,101 +1,108 @@
 #define F_CPU 16000000UL
 
-#include<avr/io.h>
-#include<util/delay.h>
-#include<avr/interrupt.h>
+#include <avr/io.h>
+#include <util/delay.h>
+#include <avr/interrupt.h>
 
 #include "given.h" /* the handed-out TWI/PCA9555 driver -- see given.h */
 
-uint8_t scan_row(uint8_t row){
+#define SETTLE_DELAY_MS 15
+#define ROW_COUNT 4
+#define BITS_PER_ROW 4
 
-uint8_t temp = 0x01;
-	temp = temp << (row - 1); 							//
-	PCA9555_0_write(REG_OUTPUT_1, ~temp);				// output zero to bit IO1_row
-	temp = PCA9555_0_read(REG_INPUT_1);
-	temp = ~temp;
-	temp = temp >> 4;
-	return temp;										// return the state of the pressed buttons
-
+/* Drives one keypad row low on the port expander's IO1 output nibble,
+ * then reads back which of its 4 columns got pulled low with it
+ * (active-low wiring, so the raw read is inverted). */
+uint8_t scan_row(uint8_t row_number) {
+    uint8_t select_mask = (uint8_t)(1u << (row_number - 1));
+    PCA9555_0_write(REG_OUTPUT_1, (uint8_t) ~select_mask);
+    uint8_t raw_columns = PCA9555_0_read(REG_INPUT_1);
+    return (uint8_t)((~raw_columns) >> 4);
 }
 
-
-uint16_t scan_keypad(){
-
-uint16_t result = 0x00;
-	for(uint8_t i = 1; i < 5; i++){
-		result = result << 4;
-		result += scan_row(i);
-		}
-	return result;
+/* Scans rows 4 down to 1, placing each row's 4-bit column reading at
+ * its own fixed offset in the result (row 4 at bits 0-3, row 1 at bits
+ * 12-15) -- equivalent to a left-shift accumulator, just built with
+ * explicit placement instead. */
+uint16_t scan_keypad(void) {
+    uint16_t state = 0;
+    for (int8_t row_number = ROW_COUNT; row_number >= 1; row_number--) {
+        uint8_t shift_amount = (uint8_t)((ROW_COUNT - row_number) * BITS_PER_ROW);
+        state |= (uint16_t)((uint16_t) scan_row((uint8_t) row_number) << shift_amount);
+    }
+    return state;
 }
 
-// Returns the buttons that are pressed for the first time
-uint16_t scan_keypad_rising_edge(){
-	static uint16_t pressed = 0x00;
-	uint16_t bounce, temp;
+/* Debounces by taking two scans SETTLE_DELAY_MS apart and keeping, bit
+ * by bit, only the keys that read identically pressed in both. */
+static uint16_t read_settled_keys(void) {
+    uint16_t first_sample = scan_keypad();
+    _delay_ms(SETTLE_DELAY_MS);
+    uint16_t second_sample = scan_keypad();
 
-	bounce = scan_keypad();
-	_delay_ms(15);
-	temp = scan_keypad();
-	bounce = (bounce ^ temp);								//
-	bounce = ~bounce;										//
-	bounce = bounce & temp;									// Keep only the bits that haven't changed for debouncing
-
-	temp = pressed ^ bounce;
-	temp = temp & bounce;									// Keep only the bits that changed from 0 -> 1 (were pressed now)
-	pressed = bounce;
-	return temp;
+    uint16_t settled = 0;
+    for (uint8_t bit = 0; bit < 16; bit++) {
+        uint16_t mask = (uint16_t)(1u << bit);
+        if ((first_sample & mask) == (second_sample & mask) && (second_sample & mask))
+            settled |= mask;
+    }
+    return settled;
 }
 
-// Returns the buttons that are still pressed
-uint16_t scan_keypad_pressed(){
-	uint16_t bounce;
-	uint16_t temp;
-
-	bounce = scan_keypad();
-	_delay_ms(15);
-	temp = scan_keypad();
-	bounce = (bounce ^ temp);								//
-	bounce = ~bounce;										//
-	bounce = bounce & temp;									// Keep only the bits that haven't changed for debouncing
-
-	return bounce;
+/* Keys currently held down (level-detect). */
+uint16_t scan_keypad_pressed(void) {
+    return read_settled_keys();
 }
 
-
-uint8_t keypad_to_ascii(){
-	const uint8_t codes[] = {'1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'};
-	uint8_t counter = 0;
-	uint16_t keypad = scan_keypad_pressed();
-	//uint16_t keypad = scan_keypad_rising_edge();
-	while(counter<16){
-		if(keypad%2){return codes[counter];}
-		keypad = keypad >> 1;
-		counter++;
-	}
-	return 0;
+/* Keys newly pressed since the last call (edge-detect) -- each
+ * physical press is reported exactly once, regardless of how long the
+ * key is then held. */
+uint16_t scan_keypad_rising_edge(void) {
+    static uint16_t held_last_time = 0;
+    uint16_t held_now = read_settled_keys();
+    uint16_t just_pressed = (uint16_t)((held_last_time ^ held_now) & held_now);
+    held_last_time = held_now;
+    return just_pressed;
 }
+
+/* Decodes the keypad state to the ASCII character of whichever single
+ * key is pressed, or 0 if none is. Uses the level-detect reading, since
+ * 6.1(e) needs to know a key is *still* held, not just that it was
+ * pressed. */
+uint8_t keypad_to_ascii(void) {
+    static const uint8_t key_codes[16] = {
+        '1', '2', '3', 'A',
+        '4', '5', '6', 'B',
+        '7', '8', '9', 'C',
+        '*', '0', '#', 'D'
+    };
+    uint16_t held = scan_keypad_pressed();
+    for (uint8_t index = 0; index < 16; index++) {
+        if (held & (1u << index))
+            return key_codes[index];
+    }
+    return 0;
+}
+
+#define LED_A (1u << 0)
+#define LED_B (1u << 1)
+#define LED_C (1u << 2)
+#define LED_D (1u << 3)
 
 int main(void) {
+    twi_init();
+    PCA9555_0_write(REG_CONFIGURATION_1, 0xF0); /* IO1[3:0] rows: output, IO1[7:4] columns: input */
+    DDRB = 0xFF; /* PB0-PB3 drive the four indicator LEDs */
 
- twi_init();
-	PCA9555_0_write(REG_CONFIGURATION_1, 0xF0); 			// Set EXT_PORT1_0 as output and EXT_PORT1_4-7 as input
-	DDRB=0xFF;												// Set PORTB as output
-
-	uint8_t val = 0x00;
-
-	while(1){
-		val = keypad_to_ascii();
-		if(val=='A') val = 0x01;
-		else if(val=='B') val = 0x02;
-		else if(val=='C') val = 0x04;
-		else if(val=='D') val = 0x08;
-		else val = 0;
-
-		PORTB = val;										// Output result
-	}
-
-
-
-return 0;
+    while (1) {
+        uint8_t leds;
+        switch (keypad_to_ascii()) {
+            case 'A': leds = LED_A; break;
+            case 'B': leds = LED_B; break;
+            case 'C': leds = LED_C; break;
+            case 'D': leds = LED_D; break;
+            default:  leds = 0;     break;
+        }
+        PORTB = leds;
+    }
 }

@@ -51,13 +51,13 @@ One folder per exercise, one subfolder per standalone program inside it:
 ```
 ex1-intro/
   ex1-instructions.pdf   (professor's assignment sheet)
-  Report.pdf             (lab report for exercise 1, not pushed)
+  report.pdf             (lab report for exercise 1, not pushed)
   1.1/  main.asm
   1.2/  main.asm
   1.3/  main.asm
 ex2-interrupts/
   ex2-instructions.pdf
-  Report.pdf
+  report.pdf
   2.1/       main.asm
   2.2/       main.asm
   2.3_asm/   main.asm   (asm version of 2.3)
@@ -69,7 +69,7 @@ ex6-keypad/      ...
 ex7-temp-sensor/ ...
 ex8-final-project/  (one folder, not one per sub-exercise: make EX=8.1/8.2/8.3)
   ex8-instructions.pdf
-  Report.pdf
+  report.pdf
   8.1.c 8.2.c 8.3.c
   ntuaboard.c ntuaboard.h  (copy of lib/)
   Makefile
