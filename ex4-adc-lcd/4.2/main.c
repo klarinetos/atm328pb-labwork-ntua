@@ -76,62 +76,35 @@ _delay_us(1);
 PORTD &= 0b11110111;			// Disable Pulse
 }
 
+/* Ex4.2 (2026-27): like 4.1 (POT3 -> A2, a conversion every 0.5 s) but
+ * polling ADSC instead of the ADC interrupt. Prints VIN = ADC*5/1024
+ * with two decimals ("2.56V"), no rounding, from row 1 column 1. */
 int main(){
 
-TCCR1A = (1<<WGM10)|(1<<COM1A1);	// Non-inverting Mode, Fast PWM, 8-bit Mode
-TCCR1B = (1<<WGM12)|(1<<CS11);		// Prescaler is 8 (frequency = f.clk/8)	
-ADMUX = 0b01100010;					// 5V ref, left-adjusted, ADC02
-ADCSRA = 0b10000001;				// Prescale is 2
+ADMUX = (1<<REFS0) | 2;				// AVcc (5V) ref, right-adjusted (10-bit), ADC2
+ADCSRA = (1<<ADEN) | 0b111;			// enable, prescaler 128 (125 kHz)
 
-DDRD=0xFF;							// Set PORTD as output
-unsigned char z;
-double y;
+DDRD = 0xFF;						// LCD on PORTD
 lcd_init();
 _delay_ms(100);
-lcd_clear_display();
-_delay_ms(1000);
-unsigned int i=0;
-unsigned int t;
 
 while(1)
 {
-ADCSRA |= (1<<ADSC);
-z = ADCSRA;
-z &= 0b01000000;
-while(z){
-z = ADCSRA;
-z &= 0b01000000;
-}
+ADCSRA |= (1<<ADSC);				// start a conversion
+while(ADCSRA & (1<<ADSC));			// polling: wait until ADSC = 0
+
+uint16_t adc = ADC;					// 0-1023
+uint16_t cv = (uint16_t)(((uint32_t)adc * 500) >> 10);	// hundredths of a volt, 0-499
 
 lcd_clear_display();
-z = ADCH;
-y = (double) z;
-y = (y*5)/256;
-for(i = 0; i<500; i++){
-if(y<0.01*(i+1)){
-break;
-}
-}
-t = i/100;
-z = (unsigned char) t;				// Integer part
-z += 0x30;
-lcd_data(z);
-lcd_data(0x2C);
-i = i%100;
-t = i/10;
-z = (unsigned char) t;				// First decimal point
-z += 0x30;
-lcd_data(z);
-i = i%10;
-t = i;
-z = (unsigned char) t;				// Second decimal point
-z += 0x30;
-lcd_data(z);
+lcd_data('0' + cv / 100);			// integer part
+lcd_data('.');
+lcd_data('0' + (cv / 10) % 10);		// 1st decimal
+lcd_data('0' + cv % 10);			// 2nd decimal
+lcd_data('V');
 
-_delay_ms(1000);
+_delay_ms(500);						// every 0.5 s
 }
-
-
 
 return 0;
 }

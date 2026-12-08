@@ -1,47 +1,54 @@
+;======================================================================
+; Exercise 1.1 - delay of x msec
+;
+; wait_x_msec waits x msec, x = 1..65535 in r25:r24.
+; Test program: the PORTD LEDs toggle every DELAY_MS msec, so the delay
+; can be measured with the MPLAB X Stopwatch or seen on the board.
+;======================================================================
 .include "m328PBdef.inc"
 
-.equ FOSC_MHZ=16	;MHz
-.equ DEL_mS=100	;mS
-.equ F1=(FOSC_MHZ*DEL_mS)-1	;number of cycles minus 1
-	
- reset:
-    ldi r24,low(RAMEND)
-    out SPL,r24
-    ldi r24,high(RAMEND)
-    out SPH,r24  
-    
-    ser r24
-    out DDRD,r24
-    out PORTD,r24
-    
-    clr r26
-    
-loop1:
-    ldi r24, low(F1)
-    ldi r25, high(F1)
-    rcall delay_mS
-    com r26
-    out PORTD,r26
-    rjmp loop1
-    
-    
-delay_mS:				; Function that requires (1000*(F1+1))-3 cycles
-    ldi	r23, 248	    ; (1 cycle)	
-loop_inn1:
-    dec r23		    	; 1 cycle
-    nop			    	; 1 cycle
-    brne loop_inn1	    ; 1 or 2 cycles
-						
-nop
-nop
-delay_inner:		    ;total group delay 996 cycles
-    ldi	r23, 249	    ; (1 cycle)	
-loop_inn:
-    dec r23		    	; 1 cycle
-    nop			    	; 1 cycle
-    brne loop_inn	    ; 1 or 2 cycles
-     
-    sbiw r24 ,1		    ; 2 cycles , NOTE: the contents of r24,r25 are changed!!
-    brne delay_inner	; 1 or 2 cycles
- 
-    ret			    	; 4 cycles
+.equ DELAY_MS = 1000
+
+reset:
+	ldi	r24, low(RAMEND)
+	out	SPL, r24
+	ldi	r24, high(RAMEND)
+	out	SPH, r24
+
+	ser	r16
+	out	DDRD, r16		; PORTD output
+	clr	r16
+
+main:
+	out	PORTD, r16
+	ldi	r24, low(DELAY_MS)
+	ldi	r25, high(DELAY_MS)
+	rcall	wait_x_msec
+	com	r16			; toggle LEDs
+	rjmp	main
+
+;----------------------------------------------------------------------
+; wait_x_msec
+;   r25:r24 = x (msec), counted down to 0 with sbiw
+;   r22, r23 are saved
+;
+; 1 msec = 16000 cycles @ 16 MHz. The two nested 8-bit loops take
+; 43*(3*123+3) = 15996 cycles, plus 4 for sbiw/brne = 16000.
+;----------------------------------------------------------------------
+wait_x_msec:
+	push	r22
+	push	r23
+next_ms:
+	ldi	r22, 43
+outer:
+	ldi	r23, 123
+inner:
+	dec	r23
+	brne	inner
+	dec	r22
+	brne	outer
+	sbiw	r24, 1
+	brne	next_ms
+	pop	r23
+	pop	r22
+	ret

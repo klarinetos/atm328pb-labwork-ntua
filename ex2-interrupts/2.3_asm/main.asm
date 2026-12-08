@@ -1,97 +1,122 @@
+;======================================================================
+; Exercise 2.3 (assembly) - timed light
+;
+; A press of PD3 (INT1) turns the light (PB0) on for 3 s. Each press,
+; even while it is already on, first flashes PB5-PB0 for 0.5 s, then
+; keeps only PB0 on, and restarts the 3 s.
+;
+; The ISR only debounces and raises PRESSED; the timing is done in
+; the main loop, which restarts whenever PRESSED is set again.
+;======================================================================
 .include "m328PBdef.inc"
 
-.equ FOSC_MHZ=16	;MHz
-.equ DEL_mS=500		;mS (1-4095)
-.equ Dbounce=5		;mS 
-.equ DEL_NU=(FOSC_MHZ*DEL_mS)-1		;cycles F1-1
-.equ DBcycles=(FOSC_MHZ*Dbounce)-1  ;delay cycles for debouncing
-.equ Counter = 51
+.equ FLASH_MS    = 500
+.equ TICK_MS     = 100
+.equ HOLD_TICKS  = 25		; 25 x 100 ms = 2.5 s after the flash
+.equ DEBOUNCE_MS = 5
 
-.org 0x0
-	rjmp reset
-.org 0x4
-	rjmp ISR1
-	reti
+.def TEMP    = r16
+.def PRESSED = r20		; set by the ISR
+.def TICKS   = r21
+
+.org 0x0000
+	rjmp	reset
+.org 0x0004			; INT1
+	rjmp	isr_int1
 
 reset:
-	;Initialize Stack Pointer
-	ldi r24, LOW(RAMEND)
-	out SPL, r24
-	ldi r24, HIGH(RAMEND)
-	out SPH, r24
-	
-	ser r16
-	out DDRB, r16		; Set PORTB as output
-	clr r16
-	out PORTB, r16		; Turn off all leds
-	ldi r16, (1<<INT1)
-	out EIMSK, r16		; Enable INT1 in EIMSK
-	ldi r16, (1<<ISC11)|(0<<ISC10)
-	sts EICRA, r16		; Interrupt is sensed at the falling edge of INT1 
-	sei
-	
-	loop:
-	rjmp loop			; main program
+	ldi	TEMP, low(RAMEND)
+	out	SPL, TEMP
+	ldi	TEMP, high(RAMEND)
+	out	SPH, TEMP
 
-ISR1:
-	push r25
-	push r24
-	in r24, SREG
-	push r24			;Save r24, r25, SREG
-deboucing:
-	ldi r24, (1<<INTF1)
-	out EIFR, r24			;Clear INTF1
-	ldi r24, low(DBcycles)
-	ldi r25, high(DBcycles)	; set delay (number of cycles)
-	rcall delay_mS			;
-	sbic EIFR, 1		; If INTF1 is 0 continue
-	rjmp deboucing
-	
-	ldi r16, 0xFF
-	out PORTB, r16			; Turn on all leds
-	ldi r24, low(DEL_NU)
-	ldi r25, high(DEL_NU)	; set delay (number of cycles)
-	rcall delay_mS
-	ldi r16, 0x01
-	out PORTB, r16			; Turn on only PB0
+	ser	TEMP
+	out	DDRB, TEMP		; LEDs
+	clr	TEMP
+	out	PORTB, TEMP
+	out	DDRD, TEMP		; PD3 input
+	ldi	TEMP, (1<<3)
+	out	PORTD, TEMP		; pull-up on PD3
+
+	ldi	TEMP, (1<<ISC11)	; INT1 on falling edge
+	sts	EICRA, TEMP
+	ldi	TEMP, (1<<INT1)
+	out	EIMSK, TEMP
+	clr	PRESSED
 	sei
-	
-	ldi r17, Counter
-	ldi r24, low(50*16)
-	ldi r25, high(50*16)	; set delay 50ms (number of cycles)
-rep:
-	rcall delay_mS
-	dec r17
-	brge rep
-	
-	ldi r16, 0x00
-	out PORTB, r16			; Turn off all leds
-	
-	pop r24
-	out SREG, r24
-	pop r24
-	pop r25				;Restore r24, r25, SREG
+
+idle:
+	tst	PRESSED
+	breq	idle
+
+light_on:				; (re)start the 3 s
+	clr	PRESSED
+	ldi	TEMP, 0x3F
+	out	PORTB, TEMP		; PB5-PB0 for 0.5 s
+	ldi	r24, low(FLASH_MS)
+	ldi	r25, high(FLASH_MS)
+	rcall	wait_x_msec
+	ldi	TEMP, 0x01
+	out	PORTB, TEMP		; only PB0
+	ldi	TICKS, HOLD_TICKS
+hold:
+	ldi	r24, low(TICK_MS)
+	ldi	r25, high(TICK_MS)
+	rcall	wait_x_msec
+	tst	PRESSED			; pressed again -> renew
+	brne	light_on
+	dec	TICKS
+	brne	hold
+
+	clr	TEMP
+	out	PORTB, TEMP		; 3 s passed: light off
+	rjmp	idle
+
+;----------------------------------------------------------------------
+; INT1: debounce, then flag the press
+;----------------------------------------------------------------------
+isr_int1:
+	push	TEMP
+	in	TEMP, SREG
+	push	TEMP
+	push	r24
+	push	r25
+
+bounce:
+	ldi	TEMP, (1<<INTF1)
+	out	EIFR, TEMP
+	ldi	r24, low(DEBOUNCE_MS)
+	ldi	r25, high(DEBOUNCE_MS)
+	rcall	wait_x_msec
+	sbic	EIFR, INTF1
+	rjmp	bounce
+
+	ldi	PRESSED, 1
+
+	pop	r25
+	pop	r24
+	pop	TEMP
+	out	SREG, TEMP
+	pop	TEMP
 	reti
-	
 
-
-delay_mS:				; Function that requires (1000*(F1+1))-4 cycles
-    movw r26, r24		; 1 cycle,		NOTE: the contents of r26,r27 are changed
-	ldi	r23, 248	    ; 1 cycle
-loop_inn1:
-    dec r23		    	; 1 cycle
-    nop			    	; 1 cycle
-    brne loop_inn1	    ; 1 or 2 cycles
-						
-
-delay_inner:		    ;total group delay 996 cycles
-    ldi	r23, 249	    ; 1 cycle
-loop_inn:
-    dec r23		    	; 1 cycle
-    nop			    	; 1 cycle
-    brne loop_inn	    ; 1 or 2 cycles
-     
-    sbiw r26 ,1		    ; 2 cycles
-    brne delay_inner	; 1 or 2 cycles
- 
-    ret			    	; 4 cycles
+;----------------------------------------------------------------------
+; wait_x_msec (from Ex1.1): x msec, x in r25:r24, r22/r23 saved
+;----------------------------------------------------------------------
+wait_x_msec:
+	push	r22
+	push	r23
+next_ms:
+	ldi	r22, 43
+outer:
+	ldi	r23, 123
+inner:
+	dec	r23
+	brne	inner
+	dec	r22
+	brne	outer
+	sbiw	r24, 1
+	brne	next_ms
+	pop	r23
+	pop	r22
+	ret

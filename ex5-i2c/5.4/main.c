@@ -196,43 +196,86 @@ uint8_t ret_val;
 }
 
 
-// Function that returns 0b0000 00f1f0
-uint8_t funct(uint8_t value){
-	uint8_t result = 0x00;
-	
-	uint8_t A = (value & 0x01);
-	uint8_t B = ((value & 0x02) >> 1);
-	uint8_t C = ((value & 0x04) >> 2);
-	uint8_t D = ((value & 0x08) >> 3);
-	
-result = (A & C & (B | D));
-result = result << 1;												// Obtain f1
+/* ======================================================================
+ * 2x16 LCD on PCA9555 port 0 (connector J19), 4-bit mode:
+ * IO0_2 = RS, IO0_3 = E, IO0_7..IO0_4 = D7..D4 -- the same bit layout
+ * as the PORTD version, just written through the expander.
+ * ====================================================================== */
 
-result += ((~(((~A) & B) | ((~B) & C & D))) & 0x01);				// Mask only last bit(f0)
+void enable_pulse(void){
+	uint8_t state = PCA9555_0_read(REG_INPUT_0);
+	PCA9555_0_write(REG_OUTPUT_0, state | 0b00001000);	// E = 1
+	_delay_us(1);
+	PCA9555_0_write(REG_OUTPUT_0, state & 0b11110111);	// E = 0
+}
 
-return result;
-	
+void write_2_nibbles(uint8_t data){
+	uint8_t low_bits = PCA9555_0_read(REG_INPUT_0) & 0x0F;	// keep RS/E
+	PCA9555_0_write(REG_OUTPUT_0, low_bits | (data & 0xF0));	// high nibble
+	enable_pulse();
+	PCA9555_0_write(REG_OUTPUT_0, low_bits | (uint8_t)(data << 4));	// low nibble
+	enable_pulse();
+}
+
+void lcd_data(uint8_t data){
+	uint8_t state = PCA9555_0_read(REG_INPUT_0);
+	PCA9555_0_write(REG_OUTPUT_0, state | 0b00000100);	// RS = 1: data
+	write_2_nibbles(data);
+	_delay_us(250);
+}
+
+void lcd_command(uint8_t command){
+	uint8_t state = PCA9555_0_read(REG_INPUT_0);
+	PCA9555_0_write(REG_OUTPUT_0, state & 0b11111011);	// RS = 0: instruction
+	write_2_nibbles(command);
+	_delay_ms(5);		// this board's LCD needs ~5 ms (esp. for 0xC0, row 2)
+}
+
+void lcd_clear_display(void){
+	lcd_command(0x01);
+	_delay_ms(5);
+}
+
+void lcd_init(void){
+	_delay_ms(200);
+	PCA9555_0_write(REG_CONFIGURATION_0, 0x00);		// IO0 as output
+	for (uint8_t i = 0; i < 3; i++) {			// 3x "8-bit mode"
+		PCA9555_0_write(REG_OUTPUT_0, 0x30);
+		enable_pulse();
+		_delay_us(250);
+	}
+	PCA9555_0_write(REG_OUTPUT_0, 0x20);			// switch to 4-bit mode
+	enable_pulse();
+	_delay_us(250);
+	lcd_command(0x28);					// 5x8 dots, 2 lines
+	lcd_command(0x0C);					// display on, cursor off
+	lcd_clear_display();
+	lcd_command(0x06);					// increment address, no shift
+}
+
+void lcd_string(const char *str){
+	while (*str)
+		lcd_data((uint8_t) *str++);
 }
 
 
+/* Ex5.4 (2026-27): first name on row 1, surname on row 2 -- team 38,
+ * Σωτήρης Γκιουλέας, in Latin letters: the HD44780 character ROM has no
+ * Greek. */
+#define FIRST_NAME "Sotiris"
+#define LAST_NAME  "Gkiouleas"
+
 int main(void) {
 
-    twi_init();
-	PCA9555_0_write(REG_CONFIGURATION_0, 0x00); 			// Set EXT_PORT0 as output
-	DDRB=0x00;												// Set PORTB as input
-	
-	uint8_t val;
-	uint8_t prev = 0xFF;									// Holds the previous state of the buttons 
-	
+	twi_init();
+	lcd_init();
+
+	lcd_string(FIRST_NAME);
+	lcd_command(0xC0);					// row 2, column 1
+	lcd_string(LAST_NAME);
+
 	while(1){
-		val = PINB & 0x0F;
-		if(val==prev) continue;
-		prev = val;											// Update the state of prev
-		
-		val = funct(val);
-		PCA9555_0_write(REG_OUTPUT_0, val);
 	}
-	
-	
-return 0;
+
+	return 0;
 }

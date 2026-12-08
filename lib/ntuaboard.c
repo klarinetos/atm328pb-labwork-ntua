@@ -435,19 +435,12 @@ unsigned char *usart_receive_str(unsigned char *buffer, uint8_t maxlen) {
     uint8_t i = 0;
     unsigned char c;
     do {
-        /* usart_receive() itself blocks forever -- poll RXC0 here
-         * instead, with a ~3s timeout, so a device that never answers
-         * (unplugged, unpowered, wrong wiring) gives up instead of
-         * hanging the whole program with no feedback. */
-        uint16_t waited_ms = 0;
-        while (!(UCSR0A & (1 << RXC0))) {
-            _delay_ms(1);
-            if (++waited_ms >= 3000) {
-                buffer[0] = '\0'; /* no reply arrived in time */
-                return buffer;
-            }
-        }
-        c = UDR0;
+        /* No timeout: waits as long as it takes for the reply. The ESP
+         * can take well over 3s to answer (up to 20s after a failed
+         * connect, and ESP:transmit waits on the Gateway's HTTP reply),
+         * and giving up early makes the late reply land on the *next*
+         * command instead. If nothing is connected, this blocks forever. */
+        c = usart_receive();
         if (i < maxlen - 1)
             buffer[i++] = c;
     } while (c != '\n');
@@ -457,6 +450,12 @@ unsigned char *usart_receive_str(unsigned char *buffer, uint8_t maxlen) {
 
 unsigned char *usart_command(const unsigned char *message,
                               unsigned char *buffer, uint8_t maxlen) {
+    /* Drop any stale bytes (a late reply to an earlier command, cut
+     * short by the 2-byte receive buffer overflowing while the program
+     * was busy) so this command reads its own reply. Reading UDR0 also
+     * clears the receiver's overrun flag. */
+    while (UCSR0A & (1 << RXC0))
+        (void) UDR0;
     usart_transmit_str(message);
     return usart_receive_str(buffer, maxlen);
 }

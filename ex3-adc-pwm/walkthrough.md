@@ -1,5 +1,16 @@
 # Ex3 — Timer1 PWM and the ADC
 
+> **Updated for the 2026-27 sheet** (`ex3-instructions.pdf`). The task
+> text is the same as 2025's, but the C code didn't match it. **3.2** and
+> **3.3** now: Fast PWM on PB1 at 62500 Hz (prescaler 1), duty from a
+> precomputed table starting at 50%, +-6% per press (2%-98%), PB4 up /
+> PB5 down. **3.2** also averages 16 10-bit readings of the PB1_PWM filter
+> (PC1 = ADC1) every 100 ms and lights PD0-PD4 by bands of 200; **3.3**
+> picks mode1 (buttons) with PD0 and mode2 (POT1 = ADC0) with PD1.
+> **3.1** (assembly) is rewritten the same way: 62500 Hz, the same 17-entry
+> OCR1A table in flash, `DC_VALUE` as the table index, PB4/PB5 one step per press.
+> The rest of this walkthrough describes the original 2025 submission.
+
 Source: `ex3-instructions.pdf`, 3rd lab exercise (24/10/2025).
 
 ## What was given

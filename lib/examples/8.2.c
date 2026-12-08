@@ -2,7 +2,7 @@
 #include "../ntuaboard.h"
 #include <stdbool.h>
 
-/* Ex8.2(a,b): add the DS18B20 + POT0 readings and an OK/CHECK TEMP/CHECK
+/* Ex8.2(a,b): add the DS18B20 + POT1 (ADC0) readings and an OK/CHECK TEMP/CHECK
  * PRESSURE status, shown on the LCD. See
  * ../../ex8-final-project/walkthrough.md -- the keypad-driven "NURSE
  * CALL" status from 8.2(c) is wired up in 8.3.c instead, alongside

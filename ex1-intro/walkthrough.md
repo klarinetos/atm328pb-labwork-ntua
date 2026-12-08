@@ -1,5 +1,19 @@
 # Ex1 — Intro: delay routines, logic functions, and a "shuttle" LED
 
+> **Updated for the 2026-27 sheet** (`ex1-instructions.pdf`, 9/10/2026).
+> The rest of this walkthrough describes the original 2025 submission.
+> What the code does now:
+> - **1.1** `wait_x_msec`: waits x msec with x in r25:r24 (1-65535),
+>   counted down with `sbiw`; each millisecond is padded to exactly 16000
+>   cycles at 16 MHz (16000·x + 15 cycles per call).
+> - **1.2** F0 = A'·C' + B·D, F1 = (A+C)·(B'+D'), 6 passes, A/B/C/D start
+>   at 0x0A/0x0B/0x0C/0x0D and grow by 4/3/2/1. The sheet prints F0 as
+>   "(A'·C' + B·D" with no closing ")'"; with an outer complement F0 would
+>   equal F1 by De Morgan, so it's read without one. Expected table is in
+>   the header comment of `1.2/main.asm`.
+> - **1.3** moves every ~3 s, direction in the T flag, extra ~1 s at
+>   each end (~4 s there), using `wait_x_msec` from 1.1.
+
 Source: `ex1-instructions.pdf`, 1st lab exercise (10/10/2025).
 
 ## What was given

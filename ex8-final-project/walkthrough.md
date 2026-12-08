@@ -1,5 +1,12 @@
 # Ex8 — Final project: a tiny "hospital IoT" node
 
+> **Note:** this walkthrough describes the *original* submission (one
+> `8.x/main.c` per sub-exercise). Those folders have since been replaced
+> by the `lib/ntuaboard`-based rewrites (`8.1.c`, `8.2.c`, `8.3.c` here,
+> identical to `lib/examples/`; build with `make EX=8.3` etc.). The
+> assignment is now `ex8-instructions.pdf` (27/11/2026 edition — same tasks,
+> but 8.2(b) names the pot POT1, which is ADC0 on the board). Team: 38.
+
 Source: `ex8-instructions.pdf`, 8th lab exercise (28/11/2025) — explicitly a
 "συνδυαστική/επαναληπτική" (combinational/review) exercise: it's meant to
 pull together everything from Ex5–Ex7 (TWI/PCA9555, keypad, LCD, DS18B20)
@@ -68,7 +75,7 @@ response (not a canned Success/Fail) shown as step `4.` on the LCD.
 
 `main.c` builds exactly that JSON with `sprintf` (temperature and pressure
 each formatted to one decimal place from the raw sensor values, `"team":
-"59"` hardcoded — this team's number, matching the `59` combination from
+"38"` hardcoded — this team's number, matching the `38` combination from
 Ex6's electronic lock), sends it as step `3.`, then `ESP:transmit` as step
 `4.`, displaying whatever the Gateway actually replies with either time —
 matching the assignment precisely for the temperature/pressure/transmit

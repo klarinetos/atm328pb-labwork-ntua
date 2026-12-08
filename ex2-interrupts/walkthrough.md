@@ -1,5 +1,15 @@
 # Ex2 — External interrupts (INT0/INT1)
 
+> **Updated for the 2026-27 sheet** (`ex2-instructions.pdf`, 16/10/2026).
+> The code already matched most of it (PD6 freezes the count, PC4-PC0,
+> PB0, 3 s, 0.5 s). Changed: **2.2** counts 0-15 (was 0-31) on PC3-PC0;
+> **2.3_C** no longer calls `reti()` inside the ISR (that skipped the
+> ISR's register restore and broke the stack on a renewing press) and
+> now actually turns the light off after 3 s. **2.3_asm** flashes PB5-PB0
+> (was all 8 LEDs), totals 3 s (was 3.1 s), and its ISR now saves the
+> registers its delays use, so a renewing press (which nests in the ISR)
+> no longer corrupts the interrupted delay.
+
 Source: `ex2-instructions.pdf`, 2nd lab exercise (17/10/2025).
 
 ## What was given

@@ -88,111 +88,67 @@ i++;
 }
 
 
-unsigned char z;
-int mode = 0;
+/* Ex4.3 (2026-27): CO monitor. Sensor (simulated by a pot) on A2, read
+ * every ~100 ms; its level is always shown on LEDs PB0-PB5. Above 75 ppm
+ * the LCD says "GAS DETECTED" and the LEDs blink (still showing the
+ * level); back at or under 75 ppm they stop blinking and it says "CLEAR".
+ *
+ * ULPSM-CO-968-001 at 20C/40%: Vgas = Vgas0 + ppm*M, Vgas0 = 0.1 V,
+ * M = 129 nA/ppm * 100 kV/A (the module's TIA gain) = 12.9 mV/ppm,
+ * so ppm = (Vgas - 0.1 V)/12.9 mV and 75 ppm is ~1.07 V.
+ * Wiring: the sheet says POT4, but on the ntuAboard_G1 POT4 only reaches
+ * A3 -- use POT3 -> A2. */
 
+#define ALARM_PPM 75
+
+uint16_t read_ppm(void){
+ADCSRA |= (1<<ADSC);
+while(ADCSRA & (1<<ADSC));
+uint16_t mv = (uint16_t)(((uint32_t)ADC * 5000) >> 10);	// millivolts
+if(mv <= 100) return 0;
+return (uint16_t)(((uint32_t)(mv - 100) * 10) / 129);	// ppm
+}
+
+uint8_t level_leds(uint16_t ppm){		// 1 LED per 25 ppm, PB0 upwards
+uint8_t n = (uint8_t)((ppm + 24) / 25);
+if(n > 6) n = 6;
+return (uint8_t)((1 << n) - 1);
+}
 
 int main(){
-	
-ADMUX = 0b01100010;					// 5V ref, left-adjusted, ADC02
-ADCSRA = 0b10001001;				// Prescale is 2, enable ADC interrupt
 
-DDRB=0xFF;							// Set PORTB as output
-DDRD=0xFF;							// Set PORTD as output
-_delay_ms(100);
+ADMUX = (1<<REFS0) | 2;				// AVcc (5V) ref, right-adjusted (10-bit), ADC2
+ADCSRA = (1<<ADEN) | 0b111;			// enable, prescaler 128 (125 kHz)
+
+DDRB = 0x3F;						// LEDs PB0-PB5
+DDRD = 0xFF;						// LCD on PORTD
 lcd_init();
 _delay_ms(100);
-lcd_clear_display();
-_delay_ms(100);
+lcd_string((unsigned char *)"CLEAR");
 
-
-ADCSRA |= (1<<ADSC);
-z = ADCSRA;
-z &= 0b01000000;
-while(z){
-z = ADCSRA;
-z &= 0b01000000;
-}
-z = ADCH;							// initialize from 1st conversion
-if(z<51){
-mode=0;
-}
-else mode = 1;						
-unsigned char change = 1;			// indicate the change of status
+uint8_t alarm = 0;
+uint8_t tick = 0;
 
 while(1){
+uint16_t ppm = read_ppm();
 
-if(mode == 0){					// If level < 1V
+if(ppm > ALARM_PPM && !alarm){
+alarm = 1;
+lcd_string((unsigned char *)"GAS DETECTED");
+}
+else if(ppm <= ALARM_PPM && alarm){
+alarm = 0;
+lcd_string((unsigned char *)"CLEAR");
+}
 
-if(change==1){
-PORTB = 0b000001;	
-char clr[] = "CLEAR";				
-lcd_string(clr);}
-
-}					
-
-else {								// Level is > 1V 
-if(z<92){							// Level is 1-1.8V 
-PORTB = 0b000011;
-_delay_ms(300);
+if(alarm && (tick / 3) % 2)			// alarm: blink, ~300 ms on / ~300 ms off
 PORTB = 0x00;
-_delay_ms(300);
-}
-else if(z<133){						// Level is 1.8-2.6V
-PORTB = 0b000111;
-_delay_ms(300);
-PORTB = 0x00;
-_delay_ms(300);
-}					
-else if(z<174){ 					// Level is 2.6-3.4V
-PORTB = 0b001111;
-_delay_ms(300);
-PORTB = 0x00;
-_delay_ms(300);
-}
-else if(z<215){ 					// Level is 3.4-4.2V
-PORTB = 0b011111;
-_delay_ms(300);
-PORTB = 0x00;
-_delay_ms(300);
-}
-else{								// Level is 4.2-5V
-PORTB = 0b111111;
-_delay_ms(300);
-PORTB = 0x00;
-_delay_ms(300);
-}
+else
+PORTB = level_leds(ppm);
 
-if(change==1) {
-char gas[] = "GAS DETECTED";				
-lcd_string(gas);
+tick++;
+_delay_ms(100);						// every ~100 ms
 }
-
-}
-
-ADCSRA |= (1<<ADSC);
-z = ADCSRA;
-z &= 0b01000000;
-while(z){
-z = ADCSRA;
-z &= 0b01000000;
-}
-z = ADCH;
-if(z<51){
-if(mode==0){change=0;}
-else {mode=0;
-change=1;}
-}
-else {
-if(mode==0) {
-mode = 1;
-change=1;}
-else change = 0;}
-
-}
-
-
 
 return 0;
 }
-

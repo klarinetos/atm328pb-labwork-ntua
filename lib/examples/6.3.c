@@ -5,7 +5,7 @@
  * 6 LEDs (PORTB) on for 3s on a correct match, blinking for 6s on a
  * wrong one. See ../../ex6-keypad/walkthrough.md. */
 
-static const char team[2] = {'5', '9'}; /* team 59, first digit then second */
+static const char team[2] = {'3', '8'}; /* team 38, first digit then second */
 
 static void char_press(uint8_t c) {
     static char input[2] = {0, 0};

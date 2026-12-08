@@ -209,10 +209,9 @@ void usart_transmit_str(const unsigned char *str);
  * seen; null-terminates in place of it. Returns buffer, so this can be
  * used inline (e.g. lcd_string(usart_receive_str(buf, sizeof buf))).
  *
- * Times out after ~3s of silence and returns an empty string (buffer[0]
- * == '\0') instead of blocking forever -- a real reply is never empty,
- * so callers can treat that as "nothing answered" (unplugged/unpowered
- * device, wrong wiring, etc).
+ * Has no timeout: it waits as long as it takes for the '\n', because the
+ * ESP can take well over a few seconds to answer (ESP:transmit waits on
+ * the Gateway's HTTP reply). If nothing is connected, it blocks forever.
  *
  * Note: earlier per-exercise versions of this function (Ex8) took no
  * arguments and returned a pointer to a local stack array, which is

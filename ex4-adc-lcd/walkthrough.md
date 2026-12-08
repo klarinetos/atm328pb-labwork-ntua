@@ -1,5 +1,20 @@
 # Ex4 — 2×16 character LCD + ADC
 
+> **Updated for the 2026-27 sheet** (`ex4-instructions.pdf`, 30/10/2026):
+> POT3 -> A2 (the code already read ADC2), a conversion every **0.5 s**.
+> **4.1** was also fixed: it used to start the ADC only once (the ISR
+> never restarted it), and printed 8-bit readings with the decimals
+> rounded to eighths. Now the main loop starts a conversion every 0.5 s
+> and the ISR prints the 10-bit value as V = ADC·5/1024 with two exact
+> decimals ("2.56V"). **4.2** polls every 0.5 s and prints the same
+> 10-bit "d.ddV". **4.3** reads A2 every 100 ms, converts to ppm with the
+> datasheet formula (Vgas0 = 0.1 V, 12.9 mV/ppm -> 75 ppm ~ 1.07 V),
+> always shows the level on PB0-PB5 (1 LED per 25 ppm) and blinks only
+> above 75 ppm, with GAS DETECTED / CLEAR on the LCD. 4.2 and 4.3 also ran
+> the ADC at prescaler 2 (8 MHz ADC clock, far above its ~200 kHz limit);
+> now 128. The sheet says POT4 for 4.3, but on the G1 board POT4 can only
+> reach A3 -- use POT3 on A2.
+
 Source: `ex4-instructions.pdf`, 4th lab exercise (31/10/2025).
 
 ## What was given

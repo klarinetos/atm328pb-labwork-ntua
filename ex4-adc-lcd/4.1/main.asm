@@ -26,148 +26,128 @@ reset:
     out DDRD, r24 				; set PORTD as output
 	out DDRB, r24
 
-;ldi r16, (1<<WGM10) | (1<<COM1A1)	; Non-inverting Mode
-;sts TCCR1A, r16						; Fast PWM, 8-bit Mode
-;ldi r16, (1<<WGM12) | (1<<CS11)		; Prescaler is 8 (frequency = f.clk/8)
-;sts TCCR1B, r16
-ldi r16, 0b01100010					; 
-sts ADMUX, r16						; 
-ldi r16, 0b10001110					;
+; Ex4.1 (2026-27): POT3 -> A2 (jumper). A conversion of A2 is started
+; every 0.5 s by the main loop; the ADC-complete interrupt (vector 0x2A)
+; reads the 10-bit result and prints VIN = ADC*5/1024 on the LCD, from
+; the first character of row 1, with two decimals (e.g. "2.56V", no
+; rounding).
+ldi r16, 0b01000010			; REFS=01 (AVcc=5V), ADLAR=0 (10-bit, right-adjusted), MUX=0010 (A2)
+sts ADMUX, r16
+ldi r16, 0b10001111			; ADEN=1, ADIE=1, prescaler 128 (125 kHz)
 sts ADCSRA, r16
-clr r24
 rcall lcd_init
 ldi r24, low(100)
-ldi r25, high(100) 			; delay 100 mS 
+ldi r25, high(100) 			; delay 100 mS
 rcall wait_msec
-rcall lcd_clear_display
-ldi r24, low(1000)
-ldi r25, high(1000) 			; delay 1000 mS
-rcall wait_msec
-
-
-lds r17, ADCSRA
-ldi r18, 0b01000000
-or r18, r17
-sts ADCSRA, r18
+sei
 
 main:
-sei
-rjmp main
+	lds r16, ADCSRA
+	ori r16, (1<<ADSC)
+	sts ADCSRA, r16			; start a conversion of A2
+	ldi r24, low(500)
+	ldi r25, high(500)
+	rcall wait_msec			; every 0.5 s
+	rjmp main
 
 
+; ---------------------------------------------------------------------
+; ADC conversion complete: V*100 = ADC*500/1024 (0..499), printed as
+; "d.ddV". Saves everything it touches -- main may be in the middle of
+; wait_msec (r24/r25) when this fires.
+; ---------------------------------------------------------------------
 ADCint:
-	rcall lcd_clear_display
-	ldi r24, 5
-	lds r19, ADCH
-	mov r20, r19
-	subi r20, 255
-	breq extrem
-	mul r19, r24
-	ldi r24, 0x30
-	add r24, r1
-	call lcd_data
-	ldi r24, 0x2C
-	call lcd_data
-	lsr r0
-	lsr r0
-	lsr r0
-	lsr r0
-	lsr r0
-	breq zero
-	dec r0
-	breq one
-	dec r0
-	breq two
-	dec r0
-	breq three
-	dec r0
-	breq four
-	dec r0
-	breq five
-	dec r0
-	breq six
-	dec r0
-	rjmp seven
+	push r0
+	push r1
+	push r16
+	push r17
+	push r18
+	push r19
+	push r20
+	push r21
+	push r22
+	push r23
+	push r24
+	push r25
+	in r16, SREG
+	push r16
 
-zero: 
-	ldi r24, 0x30
-	call lcd_data
-	ldi r24, 0x30
-	call lcd_data
-	rjmp exit
-	
-one: 
-	ldi r24, 0x31
-	call lcd_data
-	ldi r24, 0x32
-	call lcd_data
-	rjmp exit
-	
-two: 
-	ldi r24, 0x32
-	call lcd_data
-	ldi r24, 0x35
-	call lcd_data
-	rjmp exit
-	
-three: 
-	ldi r24, 0x33
-	call lcd_data
-	ldi r24, 0x37
-	call lcd_data
-	rjmp exit
-	
-extrem:
-	ldi r24, 0x34
-	call lcd_data
-	ldi r24, 0x2C
-	call lcd_data
-	ldi r24, 0x39
-	call lcd_data
-	ldi r24, 0x39
-	call lcd_data
-	rjmp exit
-	
-four: 
-	ldi r24, 0x35
-	call lcd_data
-	ldi r24, 0x30
-	call lcd_data
-	rjmp exit
-	
-five: 
-	ldi r24, 0x36
-	call lcd_data
-	ldi r24, 0x32
-	call lcd_data
-	rjmp exit
-	
-six: 
-	ldi r24, 0x37
-	call lcd_data
-	ldi r24, 0x35
-	call lcd_data
-	rjmp exit
-	
-seven: 
-	ldi r24, 0x38
-	call lcd_data
-	ldi r24, 0x37
-	call lcd_data
-	rjmp exit
-	
+	lds r16, ADCL			; ADCL first, then ADCH (hardware order)
+	lds r17, ADCH			; r17:r16 = ADC (0..1023)
 
+	; r20:r19:r18 = ADC * 500  (500 = 0x01F4)
+	ldi r22, low(500)
+	ldi r23, high(500)
+	clr r20
+	mul r16, r22			; ADCL*0xF4
+	mov r18, r0
+	mov r19, r1
+	mul r17, r22			; ADCH*0xF4 (<<8)
+	add r19, r0
+	adc r20, r1
+	mul r16, r23			; ADCL*0x01 (<<8)
+	add r19, r0
+	adc r20, r1
+	mul r17, r23			; ADCH*0x01 (<<16)
+	add r20, r0
 
+	; /1024: drop r18 (/256), then shift r20:r19 right twice (/4)
+	lsr r20
+	ror r19
+	lsr r20
+	ror r19				; r20:r19 = V*100 (0..499)
 
-	
-exit:	
-	ldi r24, 0x56
-	call lcd_data				; Output Volts
-	ldi r24, low(1000)
-    ldi r25, high(1000)
-    rcall wait_msec 			; delay 1 Sec 
-	
-reti
+	; hundreds digit (volts)
+	clr r21
+	clr r22
+hundreds:
+	cpi r19, 100
+	cpc r20, r22
+	brlo tens_start
+	subi r19, 100
+	sbci r20, 0
+	inc r21
+	rjmp hundreds
+tens_start:				; r19 < 100 now
+	clr r23
+tens:
+	cpi r19, 10
+	brlo print
+	subi r19, 10
+	inc r23
+	rjmp tens
+
+print:					; r21 = volts, r23 = tenths, r19 = hundredths
+	rcall lcd_clear_display		; start from row 1, column 1
+	mov r24, r21
+	subi r24, -'0'
+	rcall lcd_data
+	ldi r24, '.'
+	rcall lcd_data
+	mov r24, r23
+	subi r24, -'0'
+	rcall lcd_data
+	mov r24, r19
+	subi r24, -'0'
+	rcall lcd_data
+	ldi r24, 'V'
+	rcall lcd_data
+
+	pop r16
+	out SREG, r16
+	pop r25
+	pop r24
+	pop r23
+	pop r22
+	pop r21
+	pop r20
+	pop r19
+	pop r18
+	pop r17
+	pop r16
+	pop r1
+	pop r0
+	reti
 
 
 write_2_nibbles:

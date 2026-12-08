@@ -1,11 +1,9 @@
 #define F_CPU 16000000UL
+
 #include<avr/io.h>
 #include<util/delay.h>
 #include<avr/interrupt.h>
 
-#define FOSC 16000000 // Clock Speed
-#define BAUD 9600
-#define MYUBRR FOSC/16/BAUD-1
 
 #define PCA9555_0_ADDRESS 0x40       			//A0=A1=A2=0 by hardware 
 #define TWI_READ    1    						// reading from twi device 
@@ -14,6 +12,18 @@
 
 //Fscl=Fcpu/(16+2*TWBR0_VALUE*PRESCALER_VALUE)
 #define TWBR0_VALUE ((F_CPU/SCL_CLOCK)-16)/2
+
+// PCA9555 REGISTERS
+typedef enum {
+  REG_INPUT_0                = 0, 
+  REG_INPUT_1                = 1, 
+  REG_OUTPUT_0               = 2,
+  REG_OUTPUT_1               = 3,
+  REG_POLARITY_INV_0         = 4,
+  REG_POLARITY_INV_1         = 5,
+  REG_CONFIGURATION_0    	 = 6,
+  REG_CONFIGURATION_1        = 7
+} PCA9555_REGISTERS;
 
 //----------- Master Transmitter/Receiver -------------------
 #define TW_START         0x08 
@@ -31,20 +41,6 @@
 
 #define TW_STATUS_MASK  0b11111000
 #define TW_STATUS (TWSR0 & TW_STATUS_MASK)
-
-
-// PCA9555 REGISTERS
-typedef enum {
-  REG_INPUT_0                = 0, 
-  REG_INPUT_1                = 1, 
-  REG_OUTPUT_0               = 2,
-  REG_OUTPUT_1               = 3,
-  REG_POLARITY_INV_0         = 4,
-  REG_POLARITY_INV_1         = 5,
-  REG_CONFIGURATION_0    	 = 6,
-  REG_CONFIGURATION_1        = 7
-} PCA9555_REGISTERS;
-
 
 //initialize TWI clock
 void twi_init()
@@ -199,171 +195,22 @@ uint8_t ret_val;
       return ret_val;
 }
 
-void enable_pulse(){
-	uint8_t state;
-	state = PCA9555_0_read(REG_INPUT_0);
-	state |= 0b00001000;
-	PCA9555_0_write(REG_OUTPUT_0, state);			// Enable Pulse
-	_delay_us(1);
-	state &= 0b11110111;
-	PCA9555_0_write(REG_OUTPUT_0, state);			// Disable Pulse
-}
 
+/* Ex5.3 (2026-27): keypad row IO1_3 (keys "1" "2" "3" "A") is the only
+ * output, driven low; columns IO1_4-IO1_7 are inputs (a pressed key
+ * reads 0). Key "1"/"2"/"3"/"A" lights LED PD0/PD1/PD2/PD3, which are
+ * wired to IO0_0-IO0_3 (J18); no key -> all off. */
+int main(void) {
 
-void write_2_nibbles(unsigned char data){		// Presumes PEX0 is cofigured as output
+	twi_init();
+	PCA9555_0_write(REG_CONFIGURATION_0, 0x00);		// IO0 as output (LEDs via J18)
+	PCA9555_0_write(REG_CONFIGURATION_1, 0xF7);		// IO1_3 output, IO1_4-IO1_7 inputs
+	PCA9555_0_write(REG_OUTPUT_1, 0x00);			// IO1_3 = 0: scan the "1 2 3 A" row
 
-unsigned char previous, next;
-previous = PCA9555_0_read(REG_INPUT_0);
-previous &= 0x0F;
-next = previous;
-previous += (data & 0xF0);		// data_high_byte
-PCA9555_0_write(REG_OUTPUT_0, previous);
-enable_pulse();
-data &= 0x0F ;					// data_low_byte
-data = data << 4 ;
-next += data;
-PCA9555_0_write(REG_OUTPUT_0, next);
-enable_pulse(); 
-}
-
-void lcd_data(unsigned char data){				// Presumes PEX0 is cofigured as output
-uint8_t state;
-state = PCA9555_0_read(REG_INPUT_0);
-state |= 0b00000100; 							// LCD_RS=1(PD2=1), Data 
-PCA9555_0_write(REG_OUTPUT_0, state);
-write_2_nibbles(data);
-_delay_us(250);
-}
-
-void lcd_command(unsigned char command){		// Presumes PEX0 is cofigured as output
-uint8_t state;
-state = PCA9555_0_read(REG_INPUT_0);
-state &= 0b11111011; 							//LCD_RS=0(PD2=0), Instruction
-PCA9555_0_write(REG_OUTPUT_0, state);
-write_2_nibbles(command);
-_delay_us(250);
-}
-
-void lcd_clear_display(){
-
-lcd_command(0x01);
-_delay_ms(5);
-
-return;}
-
-void lcd_init(){
-_delay_ms(200);
-PCA9555_0_write(REG_CONFIGURATION_0, 0x00); 			// Set EXT_PORT0 as output
-_delay_ms(200);
-unsigned char temp = 0x30;
-PCA9555_0_write(REG_OUTPUT_0, temp);
-enable_pulse();
-
-for(int i=2; i>0; i--){
-_delay_us(250);
-PCA9555_0_write(REG_OUTPUT_0, temp);			// command to switch to 8 bit mode 
-enable_pulse(); }
-
-_delay_us(250);
-temp = 0x20;
-PCA9555_0_write(REG_OUTPUT_0, temp);			// command to switch to 4 bit mode 				
-enable_pulse();
-_delay_us(250);
-lcd_command(0x28);				// 5x8 dots, 2 lines
-lcd_command(0x0C);				// dislay on, cursor off
-lcd_clear_display();
-lcd_command(0x06);				// Increase address, no display shift
-}
-
-void lcd_string(unsigned char *str){
-//lcd_clear_display();
-int i=0;
-while(str[i]){
-lcd_data(str[i]);
-i++;
-}
-}
-
-void USART_Init( unsigned int ubrr)
-{
-UCSR0A=0;
-/*Set_baud_rate*/
-UBRR0H = (unsigned char)(ubrr>>8);
-UBRR0L = (unsigned char)ubrr;
-//Enable receiver and transmitter 
-UCSR0B = (1<<RXEN0)|(1<<TXEN0);
-/*2stop_bit*/
-UCSR0C = (3<<UCSZ00);
-
-}
-
-void usart_transmit(uint8_t data)
-{
-while(!(UCSR0A&(1<<UDRE0)));
-UDR0=data;
-}
-
-uint8_t usart_receive(){
-while(!(UCSR0A&(1<<RXC0)));
-return UDR0;}
-
-void usart_transmit_str(const unsigned char* str){
-	uint16_t i = 0;
-	while(str[i]){
-		usart_transmit(str[i++]);
+	while(1){
+		uint8_t cols = PCA9555_0_read(REG_INPUT_1) >> 4;	// IO1_7..IO1_4, 0 = pressed
+		PCA9555_0_write(REG_OUTPUT_0, (uint8_t)(~cols) & 0x0F);	// "1"->IO0_0 ... "A"->IO0_3
 	}
-	usart_transmit('\n');
-}
 
-void usart_receive_str(){
-	unsigned char result[20];
-	unsigned char i=0;
-	do{
-		result[i++]=usart_receive();
-        	}
-	while(result[i-1]!='\n');
-	result[i-1]='\0';							// Null
-	lcd_string(result);
-    _delay_ms(1000);
-	return result;
-}
-
-
-void usart_command(const unsigned char* message){				// Sends data and returns the answer
-	usart_transmit_str(message);
-	usart_receive_str();
-}
-
-
-int main(){
-	
-twi_init();
-PCA9555_0_write(REG_CONFIGURATION_0, 0x00); 			// Set EXT_PORT0 as output
-lcd_init();
-USART_Init(MYUBRR);										// Initializations
-
-//usart_command("ESP:restart");
-//_delay_ms(2000);
-lcd_clear_display();
-lcd_data('1');
-lcd_data('.');
-usart_command("ESP:connect");
-_delay_ms(2000);
-lcd_clear_display();
-lcd_data('2');
-lcd_data('.');
-usart_command("ESP:url:\"http://192.168.1.250:5000/data\"");
-_delay_ms(2000);
-lcd_clear_display();
-lcd_data('3');
-lcd_data('.');
-usart_command("ESP:payload:[{\"name\":\"team\",\"value\":\"5\"}]");
-_delay_ms(2000);
-lcd_clear_display();
-lcd_data('4');
-lcd_data('.');
-usart_command("ESP:transmit");
-
-
-return 0;
+	return 0;
 }

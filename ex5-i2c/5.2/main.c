@@ -196,22 +196,34 @@ uint8_t ret_val;
 }
 
 
+/* Ex5.2 (2026-27): counts how many of A-D (PINB[3:0]: A=PB0, B=PB1,
+ * C=PB2, D=PB3) are 1. IO0_0 = 1 if that count is >= 3, IO0_1 = 1 if it
+ * is < 2; both 0 otherwise. Returns them as 0b000000 IO0_1 IO0_0. */
+uint8_t funct(uint8_t value){
+	uint8_t ones = 0;
+	for (uint8_t i = 0; i < 4; i++)
+		ones += (value >> i) & 0x01;
+
+	uint8_t result = 0x00;
+	if (ones >= 3)
+		result |= 0x01;							// IO0_0
+	if (ones < 2)
+		result |= 0x02;							// IO0_1
+	return result;
+}
+
+
 int main(void) {
 
-    twi_init();
-	PCA9555_0_write(REG_CONFIGURATION_0, 0x00); 			// Set EXT_PORT0 as output
-	PCA9555_0_write(REG_CONFIGURATION_1, 0xF0); 			// Set EXT_PORT1_0 as output and EXT_PORT1_4-7 as input
-	PCA9555_0_write(REG_OUTPUT_1, 0x00);
-	
-	uint8_t val = 0x00;
-	
+	twi_init();
+	PCA9555_0_write(REG_CONFIGURATION_0, 0xFC);	// IO0_0, IO0_1 outputs (rest inputs)
+	DDRB = 0x00;								// PORTB as input (A-D on PB3:0)
+
 	while(1){
-		
-		val = PCA9555_0_read(REG_INPUT_1);
-		val = val >> 4;
-		PCA9555_0_write(REG_OUTPUT_0, ~val);
+		uint8_t val = PINB & 0x0F;				// read A, B, C, D
+		PCA9555_0_write(REG_OUTPUT_0, funct(val));
+		_delay_ms(1000);						// every 1 sec
 	}
-	
-	
-return 0;
+
+	return 0;
 }

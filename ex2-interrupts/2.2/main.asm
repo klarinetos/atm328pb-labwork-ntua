@@ -1,98 +1,136 @@
+;======================================================================
+; Exercise 2.2 - INT0 shows how many buttons are pressed
+;
+; (A) Main program: counter like figure 2.1 but 0..15 on PC3-PC0,
+;     1000 ms per step.
+; (B) INT0 (PD2, falling edge): counts how many of the 5 buttons
+;     PB4-PB0 are pressed (active low) and lights that many PORTC LEDs
+;     starting from PC0, for 1 s; then the counter continues.
+;======================================================================
 .include "m328PBdef.inc"
-	
-.equ FOSC_MHZ=16	;MHz
-.equ DEL_mS=1000		;mS (1-4095)
-;.equ Dbounce=5		;mS 
-.equ DEL_NU=FOSC_MHZ*DEL_mS		;delay_mS routine: (1000*DEL_NU+6) cycles = F1
-;.equ DBcycles=FOSC_MHZ*Dbounce	;delay cycles for debouncing
 
-.org 0x0
-	rjmp reset
-.org 0x2
-	rjmp ISR0
-	reti
+.equ DELAY_MS    = 1000
+.equ SHOW_MS     = 1000
+.equ DEBOUNCE_MS = 5
+
+.def TEMP  = r16
+.def KEYS  = r17		; pressed buttons, 1 = pressed
+.def NUM   = r18		; how many are pressed
+.def BAR   = r19		; LED pattern
+
+.org 0x0000
+	rjmp	reset
+.org 0x0002			; INT0
+	rjmp	isr_int0
 
 reset:
-;Initialize Stack Pointer
-	ldi r24, LOW(RAMEND)
-	out SPL, r24
-	ldi r24, HIGH(RAMEND)
-	out SPH, r24
-	
-	clr r24
-	out DDRB, r24		;Initialize PORTB as input
-	ser r24
-	out DDRC, r24		;Initialize PORTC as output
-	out PORTB, r24 		;Pull-up resistor enable
-	
-;Enable Interrupts
-ldi r24, (1<<ISC01)|(0<<ISC00)	;Interrupt at the falling edge of INT0
-sts EICRA, r24 		
-ldi r24, (1<<INT0)				;Enable the INT0 interrupt(PD2)
-out EIMSK, r24
-sei								; Enable Global Interrupts
+	ldi	TEMP, low(RAMEND)
+	out	SPL, TEMP
+	ldi	TEMP, high(RAMEND)
+	out	SPH, TEMP
 
-;Main program
-loop1:	
-	clr r26
-loop2:						
-	out PORTC, r26
-	ldi r24, low(DEL_NU)
-	ldi r25, high(DEL_NU)	; set delay (number of cycles)
-	rcall delay_mS
-	inc r26
-	cpi r26, 32		; compare r26 with 32
-	breq loop1
-	rjmp loop2
+	ser	TEMP
+	out	DDRC, TEMP		; LEDs
+	clr	TEMP
+	out	DDRB, TEMP		; buttons PB4-PB0
+	ldi	TEMP, 0x1F
+	out	PORTB, TEMP		; pull-ups
 
-ISR0:
-	in r10, PINB		; Save the state of PΙΝB
+	ldi	TEMP, (1<<ISC01)	; INT0 on falling edge
+	sts	EICRA, TEMP
+	ldi	TEMP, (1<<INT0)
+	out	EIMSK, TEMP
+	sei
 
-	push r25
-	push r24
-	in r24, SREG
-	push r24			;Save r24, r25, SREG
-deboucing:
-	ldi r24, (1<<INTF0)
-	out EIFR, r24			;Clear INTF0
-	ldi r24, low(16*5)
-	ldi r25, high(16*5)	; set delay (number of cycles)
-	rcall delay_mS			; wait 5ms
-	sbic EIFR, 0		; If INTF0 is 0 continue
-	rjmp deboucing
-	
-	ldi r19, 0b00011111	; counter for buttons pressed
-	ldi r18, 5			; counter for 5 iterations
-count_buttons:
-	dec r18
-	ror r10
-	brcc check
-	lsr r19
-check:
-	cpi r18, 0
-	brne count_buttons
-	
-	out PORTC, r19		; output result
-	ldi r24, low(DEL_NU)
-	ldi r25, high(DEL_NU)	; set delay (number of cycles)
-	rcall delay_mS			; wait 1000ms to see the result
-	pop r24
-	out SREG, r24
-	pop r24
-	pop r25				;Restore r24, r25, SREG
+count_restart:
+	clr	r26
+count_loop:
+	out	PORTC, r26
+	ldi	r24, low(DELAY_MS)
+	ldi	r25, high(DELAY_MS)
+	rcall	wait_x_msec
+	inc	r26
+	cpi	r26, 16			; 0..15
+	breq	count_restart
+	rjmp	count_loop
+
+;----------------------------------------------------------------------
+; INT0 service routine
+;----------------------------------------------------------------------
+isr_int0:
+	push	TEMP
+	in	TEMP, SREG
+	push	TEMP
+	push	KEYS
+	push	NUM
+	push	BAR
+	push	r24
+	push	r25
+
+bounce:
+	ldi	TEMP, (1<<INTF0)
+	out	EIFR, TEMP
+	ldi	r24, low(DEBOUNCE_MS)
+	ldi	r25, high(DEBOUNCE_MS)
+	rcall	wait_x_msec
+	sbic	EIFR, INTF0
+	rjmp	bounce
+
+	in	KEYS, PINB
+	com	KEYS			; pressed = 1
+	andi	KEYS, 0x1F		; PB4-PB0 only
+
+	clr	NUM			; NUM = number of 1s in KEYS
+count_bits:
+	lsr	KEYS
+	brcc	bit_done
+	inc	NUM
+bit_done:
+	tst	KEYS
+	brne	count_bits
+
+	clr	BAR			; BAR = NUM ones from the LSB
+fill:
+	tst	NUM
+	breq	show
+	sec
+	rol	BAR
+	dec	NUM
+	rjmp	fill
+
+show:
+	out	PORTC, BAR
+	ldi	r24, low(SHOW_MS)
+	ldi	r25, high(SHOW_MS)
+	rcall	wait_x_msec
+
+	pop	r25
+	pop	r24
+	pop	BAR
+	pop	NUM
+	pop	KEYS
+	pop	TEMP
+	out	SREG, TEMP
+	pop	TEMP
 	reti
-	
-; delay of 1000*F1+6 cycles
-delay_mS:
 
-; total delay of next 4 instruction group = 1+(249*4-1) = 996 cycles
-   ldi	r23, 249	    ; (1 cycle)	
-loop_inn:
-    dec r23		    	; 1 cycle
-    nop			    	; 1 cycle
-    brne loop_inn	    ; 1 or 2 cycles
-     
-    sbiw r24 ,1		    ; 2 cycles , NOTE: the contents of r24,r25 are changed!!
-    brne delay_mS		; 1 or 2 cycles
- 
-    ret			    	; 4 cycles
+;----------------------------------------------------------------------
+; wait_x_msec (from Ex1.1): x msec, x in r25:r24, r22/r23 saved
+;----------------------------------------------------------------------
+wait_x_msec:
+	push	r22
+	push	r23
+next_ms:
+	ldi	r22, 43
+outer:
+	ldi	r23, 123
+inner:
+	dec	r23
+	brne	inner
+	dec	r22
+	brne	outer
+	sbiw	r24, 1
+	brne	next_ms
+	pop	r23
+	pop	r22
+	ret

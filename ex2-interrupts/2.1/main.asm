@@ -1,107 +1,115 @@
+;======================================================================
+; Exercise 2.1 - counting INT1 interrupts
+;
+; Main program: the counter of figure 2.1 (0..15 on PB3-PB0, 500 ms
+; per step).
+; INT1 (PD3, falling edge): counts presses 0..31 (then back to 0) and
+; shows the count on PC4-PC0. While PD6 is held down the count is
+; frozen - presses are ignored until PD6 is released.
+; (B) Debouncing: the ISR waits until INTF1 stays clear for 5 ms.
+;======================================================================
 .include "m328PBdef.inc"
-	
-.equ FOSC_MHZ=16	;MHz
-.equ DEL_mS=50		;mS (1-4095)
-.equ Dbounce=20	;mS 
-.equ DEL_NU=FOSC_MHZ*DEL_mS		;delay_mS routine: (1000*DEL_NU+6) cycles = F1
-.equ DBcycles=FOSC_MHZ*Dbounce	;delay cycles for debouncing
 
-.org 0x0
-	rjmp reset
-.org 0x4
-	rjmp ISR1
-	reti
-	
+.equ DELAY_MS    = 500
+.equ DEBOUNCE_MS = 5
+
+.def TEMP   = r16
+.def PRESSES = r20		; INT1 counter, 0..31
+
+.org 0x0000
+	rjmp	reset
+.org 0x0004			; INT1
+	rjmp	isr_int1
+
 reset:
-;Initialize Stack Pointer
-	ldi r24, LOW(RAMEND)
-	out SPL, r24
-	ldi r24, HIGH(RAMEND)
-	out SPH, r24
-	
-	clr r26
-	out DDRD, r26		;Initialize PORTD as input
-	ser r26
-	out DDRB, r26		;Initialize PORTB as output
-	out DDRC, r26		;Initialize PORTC as output
-	out PORTD, r26 		;Pull-up resistor enable
-	
-;Enable Interrupts
-ldi r24, (1<<ISC11)|(0<<ISC10)	;Interrupt at the falling edge of INT1
-sts EICRA, r24 		
-ldi r24, (1<<INT1)|(0<<INT0)				;Enable the INT1 interrupt(PD3)
-out EIMSK, r24
-clr r17							; r17 is the interrupt counter
-sbic PIND, 6
-sei								; Enable global interrupts
+	ldi	TEMP, low(RAMEND)
+	out	SPL, TEMP
+	ldi	TEMP, high(RAMEND)
+	out	SPH, TEMP
 
-;Main program
+	ser	TEMP
+	out	DDRB, TEMP		; counter LEDs
+	out	DDRC, TEMP		; interrupt count LEDs
+	clr	TEMP
+	out	DDRD, TEMP		; buttons
+	ser	TEMP
+	out	PORTD, TEMP		; pull-ups
 
+	ldi	TEMP, (1<<ISC11)	; INT1 on falling edge
+	sts	EICRA, TEMP
+	ldi	TEMP, (1<<INT1)
+	out	EIMSK, TEMP
 
-loop1:	
-	clr r26
-	loop3:
-    ldi r21, 10
-loop2:
-	sbic PIND, 6
-	rjmp unpressed
-	cli
-	ldi r20, (1<<INTF1)
-	out EIFR, r20			;Clear INTF1
-	rjmp main
-unpressed:
-	sei		 
-	main:						; Disable interrupts if PD6 is pressed
-	out PORTB, r26
-	ldi r24, low(DEL_NU)
-	ldi r25, high(DEL_NU)	; set delay (number of cycles)
-	rcall delay_mS
-	dec r21
-	brne loop2	
-	inc r26
-	cpi r26, 16		; compare r26 with 16
-	breq loop1
-	rjmp loop3
-	
-	
-	
-; delay of 1000*F1+6 cycles
-delay_mS:
+	clr	PRESSES
+	out	PORTC, PRESSES
+	sei
 
-; total delay of next 4 instruction group = 1+(249*4-1) = 996 cycles
-   ldi	r23, 249	    ; (1 cycle)	
-loop_inn:
-    dec r23		    	; 1 cycle
-    nop			    	; 1 cycle
-    brne loop_inn	    ; 1 or 2 cycles
-     
-    sbiw r24 ,1		    ; 2 cycles , NOTE: the contents of r24,r25 are changed!!
-    brne delay_mS		; 1 or 2 cycles
- 
-    ret			    	; 4 cycles
+;----------------------------------------------------------------------
+; counter of figure 2.1
+;----------------------------------------------------------------------
+count_restart:
+	clr	r26
+count_loop:
+	out	PORTB, r26
+	ldi	r24, low(DELAY_MS)
+	ldi	r25, high(DELAY_MS)
+	rcall	wait_x_msec
+	inc	r26
+	cpi	r26, 16
+	breq	count_restart
+	rjmp	count_loop
 
-ISR1:
-	push r25
-	push r24
-	in r24, SREG
-	push r24			;Save r24, r25, SREG
-debouncing:
-	ldi r24, (1<<INTF1)
-	out EIFR, r24			;Clear INTF1
-	ldi r24, low(DBcycles)
-	ldi r25, high(DBcycles)	; set delay (number of cycles)
-	rcall delay_mS			; wait 5ms
-	sbic EIFR, 1		; If INTF1 is 0 exit debouncing
-	rjmp debouncing
-	
-	cpi r17, 0x1F		; Compare r17 with 31
-	brne flow
-	subi r17, 0x20		; Subtract 32
-flow:
-	inc r17
-	out PORTC, r17		; Show result
-	pop r24
-	out SREG, r24
-	pop r24
-	pop r25				;Restore r24, r25, SREG
+;----------------------------------------------------------------------
+; INT1 service routine
+;----------------------------------------------------------------------
+isr_int1:
+	push	TEMP
+	in	TEMP, SREG
+	push	TEMP
+	push	r24
+	push	r25
+
+bounce:					; wait until the contact settles
+	ldi	TEMP, (1<<INTF1)
+	out	EIFR, TEMP
+	ldi	r24, low(DEBOUNCE_MS)
+	ldi	r25, high(DEBOUNCE_MS)
+	rcall	wait_x_msec
+	sbic	EIFR, INTF1
+	rjmp	bounce
+
+	sbis	PIND, 6			; PD6 held -> frozen, don't count
+	rjmp	isr_exit
+
+	inc	PRESSES
+	andi	PRESSES, 0x1F		; 31 -> 0
+	out	PORTC, PRESSES
+
+isr_exit:
+	pop	r25
+	pop	r24
+	pop	TEMP
+	out	SREG, TEMP
+	pop	TEMP
 	reti
+
+;----------------------------------------------------------------------
+; wait_x_msec (from Ex1.1): x msec, x in r25:r24, r22/r23 saved
+;----------------------------------------------------------------------
+wait_x_msec:
+	push	r22
+	push	r23
+next_ms:
+	ldi	r22, 43
+outer:
+	ldi	r23, 123
+inner:
+	dec	r23
+	brne	inner
+	dec	r22
+	brne	outer
+	sbiw	r24, 1
+	brne	next_ms
+	pop	r23
+	pop	r22
+	ret

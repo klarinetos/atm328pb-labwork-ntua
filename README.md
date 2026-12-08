@@ -67,10 +67,12 @@ ex4-adc-lcd/     ...
 ex5-i2c/         ...
 ex6-keypad/      ...
 ex7-temp-sensor/ ...
-ex8-final-project/
+ex8-final-project/  (one folder, not one per sub-exercise: make EX=8.1/8.2/8.3)
   ex8-instructions.pdf
   Report.pdf
-  8.1/ 8.2/ 8.3/  main.c
+  8.1.c 8.2.c 8.3.c
+  ntuaboard.c ntuaboard.h  (copy of lib/)
+  Makefile
 
 lib/             (shared driver library used by the exercises above + worked examples)
 lcd-demos/       (standalone LCD demos, not tied to any exercise)

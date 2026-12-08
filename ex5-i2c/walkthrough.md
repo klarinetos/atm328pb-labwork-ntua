@@ -1,5 +1,16 @@
 # Ex5 — I2C/TWI and the PCA9555 port expander
 
+> **Updated for the 2026-27 sheet** (`ex5-instructions.pdf`, 6/11/2026),
+> which renumbers the tasks. Folders now match it:
+> - **5.1** is a written question (explain figure 5.21's wiring) -- no code.
+> - **`5.2/`** (was `5.1/`): every 1 s, counts the 1s among A-D
+>   (PINB[3:0]); IO0_0 = 1 if >= 3, IO0_1 = 1 if < 2.
+> - **`5.3/`** (was `5.2/`): keypad keys 1/2/3/A -> LEDs PD0-PD3 via
+>   IO0_0-IO0_3; only IO1_3 (that key row) is an output now.
+> - **`5.4/`** (new): first name / surname on the LCD through PCA9555
+>   port 0 (J19). Set `FIRST_NAME`/`LAST_NAME` in `5.4/main.c`.
+> The rest of this walkthrough describes the original 2025 submission.
+
 Source: `ex5-instructions.pdf`, 5th lab exercise (7/11/2025).
 
 ## What was given
